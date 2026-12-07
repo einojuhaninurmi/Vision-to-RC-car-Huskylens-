@@ -36,13 +36,17 @@ Historical test settings: `Serial1`, `57600 baud`, RX GPIO16, TX GPIO17. One mod
 
 - [ ] Obtain and test an FPV receiver with the existing Radiolink 5.8 GHz analog AIO camera.
 - [ ] Verify the video link independently from the LoRa control link.
-- [ ] Add BNO085 orientation readings.
-- [ ] Add GPS position readings.
+- [x] Implement optional BNO085 SPI input and guarded width/bearing/GPS calculations.
+- [ ] Verify BNO085 breakout wiring and calibrate chassis heading to true north.
+- [x] Implement optional GT-U7 UART2 input and compatible computer-side MGRS parsing.
+- [ ] Wire and verify fresh GT-U7 fixes on the proposed GPIO26/27 assignment.
+- [ ] Measure the current 270-degree servo's pulse-to-yaw calibration.
+- [ ] Check person-width range and target coordinates against measured references.
 - [ ] Integrate telemetry after the camera and drive-control baselines are documented.
 
 ## Deferred camera ideas
 
-Recorded at the user's request on 2026-12-07. Review these **after the current AprilTag camera bench is working**; no recognition-mode switch is included in this update.
+Recorded at the user's request on 2026-12-07. Review these **after the current AprilTag camera bench is working**; the default camera mode stays in AprilTag recognition. Object Recognition is available only through the disabled-by-default person-geolocation experiment; Object Tracking and Face Recognition remain deferred.
 
 | Idea | What to evaluate later | Reference |
 | --- | --- | --- |

@@ -1,5 +1,7 @@
 # AprilTag camera bench
 
+This is the default camera mode. The optional person-navigation mode and proposed sensor wiring are documented separately in [navigation-wiring.md](navigation-wiring.md); it is disabled by default.
+
 ## Source inspection
 
 The sketch matching the current project description was found at:

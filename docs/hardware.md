@@ -24,8 +24,8 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 | PS4 DualShock 4 | Driver input over Bluetooth | Bluepad32 planned; connection not confirmed here |
 | Two Seeed Grove LoRa Radio 433 MHz modules | Control packets between ESP32 boards | One module returned `0x12` in a UART test; two-module radio link unconfirmed |
 | L298N and motors | Vehicle drive | Outside the camera bench sketch |
-| BNO085 | Vehicle orientation | Future integration |
-| GPS | Vehicle position | Future integration |
+| BNO085 | Vehicle orientation | Optional SPI reader implemented; exact breakout and wiring unverified |
+| Goouuu Tech GT-U7 GPS | Vehicle position | Optional UART2 reader; proposed RX26/TX27 at 9600 baud |
 | Radiolink 5.8 GHz analog AIO camera | Separate FPV video transmitter/camera | User-reported hardware |
 | FPV receiver | Receive the analog video | Still on the shopping list |
 
@@ -37,4 +37,4 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 - ESP32 TX: GPIO17.
 - Observed response: `0x12` from one module.
 
-This response is a historical observation. It does not by itself establish an over-the-air link, packet reliability, or successful control between two ESP32 boards. No LoRa, Bluetooth, motor, orientation, or GPS code is included in the active camera sketch.
+This response is a historical observation. It does not by itself establish an over-the-air link, packet reliability, or successful control between two ESP32 boards. The default camera mode includes no LoRa, Bluetooth or motor control and initializes no navigation sensors. Optional BNO085/GPS support is disabled behind `ENABLE_PERSON_GEOLOCATION`; see the [complete navigation wiring plan](navigation-wiring.md). The user also reports a High Accuracy Pi RTC; its DS3231 board identity and power wiring need confirmation.

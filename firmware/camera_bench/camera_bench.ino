@@ -23,6 +23,15 @@
 
 #include "camera_geometry.h"
 
+// Keep 0 for the existing AprilTag bench. Set 1 only after wiring/calibration in docs/navigation-wiring.md.
+#ifndef ENABLE_PERSON_GEOLOCATION
+#define ENABLE_PERSON_GEOLOCATION 0
+#endif
+#if ENABLE_PERSON_GEOLOCATION
+#include "person_navigation.h"
+PersonNavigation personNavigation;
+#endif
+
 HUSKYLENS huskylens;
 
 // Servo output: 50 Hz PWM, with a 20,000 us period.
@@ -87,9 +96,19 @@ uint32_t lastStepAt = 0;
 uint32_t lastSeenAt = 0;
 uint32_t pauseStartedAt = 0;
 uint32_t lastLogAt = 0;
+#if ENABLE_PERSON_GEOLOCATION
+uint32_t lastServoChangeAt = 0;
+bool servoCommandWritten = false;
+#endif
 
 // Every motion command is clamped to the configured working window.
 void setServoPulse(int requestedUs) {
+#if ENABLE_PERSON_GEOLOCATION
+  if (!servoCommandWritten || constrain(requestedUs, minPulseUs, maxPulseUs) != pulseUs) {
+    lastServoChangeAt = millis();
+    servoCommandWritten = true;
+  }
+#endif
   pulseUs = constrain(requestedUs, minPulseUs, maxPulseUs);
   const uint32_t duty = uint32_t(pulseUs) * (1UL << pwmBits) / 20000;
 
@@ -130,6 +149,14 @@ void calibrateRange(float distanceCm, uint32_t now) {
     Serial.println("Use a positive measured distance in cm, for example: c 100");
     return;
   }
+#if ENABLE_PERSON_GEOLOCATION
+  if (!cameraResponsive || !targetVisible || now - lastSeenAt > calibrationMaxAgeMs ||
+      stableCalibrationFrames < calibrationMinFrames) {
+    Serial.println("Width calibration needs a fresh, centered target for 5 updates.");
+    return;
+  }
+  personNavigation.calibrateWidth(distanceCm, now);
+#else
   if (!cameraResponsive || !targetVisible || !sizeFilterReady ||
       now - lastSeenAt > calibrationMaxAgeMs || stableCalibrationFrames < calibrationMinFrames) {
     Serial.println("Calibration needs a fresh, fully visible, centered target for 5 updates.");
@@ -139,6 +166,7 @@ void calibrateRange(float distanceCm, uint32_t now) {
   calibratedHeightPx = filteredHeightPx;
   Serial.printf("Range calibrated: ID %d, %.1f cm, box height %.1f px (RAM only).\n", targetBox.id,
                 calibratedDistanceCm, calibratedHeightPx);
+#endif
 }
 
 void handleSerialLine(uint32_t now) {
@@ -157,6 +185,9 @@ void handleSerialLine(uint32_t now) {
       return;
     }
   } else if (serialLength == 1 && serialLine[0] == 'r') {
+#if ENABLE_PERSON_GEOLOCATION
+    personNavigation.clearCalibration();
+#endif
     calibratedDistanceCm = 0.0f;
     calibratedHeightPx = 0.0f;
     Serial.println("Distance calibration cleared.");
@@ -228,6 +259,9 @@ bool selectTarget(camera::Box& selected) {
 }
 
 void followTarget(const camera::Box& selected, uint32_t now) {
+#if ENABLE_PERSON_GEOLOCATION
+  const int observedServoPulseUs = pulseUs;
+#endif
   const bool acquiring = !targetLocked;
   // Do not continue correcting from stale filtered coordinates after a detection gap.
   if (acquiring || now - lastSeenAt > filterResetGapMs) {
@@ -239,7 +273,7 @@ void followTarget(const camera::Box& selected, uint32_t now) {
   if (acquiring) {
     sizeFilterReady = false;
     relativeReferenceHeightPx = 0.0f;
-    Serial.printf("Locked learned AprilTag ID %d.\n", selected.id);
+    Serial.printf("Locked learned target ID %d.\n", selected.id);
   }
   targetBox = selected;
   targetLocked = true;
@@ -250,6 +284,11 @@ void followTarget(const camera::Box& selected, uint32_t now) {
 
   const float errorPx = filteredCenterX - imageCenterX;
   const bool centered = errorPx >= -deadbandPx && errorPx <= deadbandPx;
+#if ENABLE_PERSON_GEOLOCATION
+  const bool fullWidth = camera::left(selected) > 2.0f && camera::right(selected) < 318.0f;
+  stableCalibrationFrames =
+      centered && fullWidth ? min(stableCalibrationFrames + 1, calibrationMinFrames) : 0;
+#else
   if (camera::fullyVisible(selected)) {
     filteredHeightPx = sizeFilterReady
                            ? camera::smooth(filteredHeightPx, selected.height, sizeFilterAlpha)
@@ -263,6 +302,7 @@ void followTarget(const camera::Box& selected, uint32_t now) {
     sizeFilterReady = false;
     stableCalibrationFrames = 0;
   }
+#endif
 
   trackingActive =
       camera::shouldCorrect(errorPx, trackingActive, deadbandPx, resumeDeadbandPx);
@@ -273,6 +313,11 @@ void followTarget(const camera::Box& selected, uint32_t now) {
   if (nextPulse != pulseUs) {
     setServoPulse(nextPulse);
   }
+#if ENABLE_PERSON_GEOLOCATION
+  const bool settled = millis() - lastServoChangeAt >= personnavconfig::SERVO_SETTLE_MS;
+  personNavigation.observe(selected.width, selected.x, observedServoPulseUs, acquiring, now,
+                            centered && settled);
+#endif
 }
 
 void logStatus(uint32_t now) {
@@ -291,6 +336,9 @@ void logStatus(uint32_t now) {
                 centered ? "CENTERED" : (trackingActive ? "TRACKING" : "HOLD"), targetBox.id, camera::left(targetBox),
                 camera::top(targetBox), targetBox.width, targetBox.height, camera::area(targetBox),
                 filteredCenterX, errorPx, pulseUs);
+#if ENABLE_PERSON_GEOLOCATION
+  personNavigation.print(now);
+#else
   if (!sizeFilterReady) {
     Serial.println(" range=unavailable(clipped)");
     return;
@@ -305,6 +353,7 @@ void logStatus(uint32_t now) {
   const float relativeRange =
       camera::estimateRange(1.0f, relativeReferenceHeightPx, filteredHeightPx);
   Serial.printf(" relative_range=%.2fx height_filtered=%.1f px\n", relativeRange, filteredHeightPx);
+#endif
 }
 
 void setup() {
@@ -334,19 +383,32 @@ void setup() {
     delay(1000);
   }
 
-  if (!huskylens.writeAlgorithm(ALGORITHM_TAG_RECOGNITION)) {
-    Serial.println("Failed to select Tag Recognition mode.");
+#if ENABLE_PERSON_GEOLOCATION
+  const protocolAlgorithm algorithm = ALGORITHM_OBJECT_RECOGNITION;
+#else
+  const protocolAlgorithm algorithm = ALGORITHM_TAG_RECOGNITION;
+#endif
+  if (!huskylens.writeAlgorithm(algorithm)) {
+    Serial.println("Failed to select target recognition mode.");
     while (true) {
       delay(1000);
     }
   }
 
+#if ENABLE_PERSON_GEOLOCATION
+  personNavigation.begin();
+  Serial.println("Ready. Show the person learned as ID 1 in Object Recognition mode.");
+#else
   Serial.println("Ready. Show the learned AprilTag with ID 1.");
+#endif
   printHelp();
 }
 
 void loop() {
   const uint32_t now = millis();
+#if ENABLE_PERSON_GEOLOCATION
+  personNavigation.poll(now);
+#endif
   readSerialCommands(now);
   if (now - lastStepAt < stepIntervalMs) {
     return;

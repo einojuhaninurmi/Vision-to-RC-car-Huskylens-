@@ -1,5 +1,7 @@
 # Bounding-box distance estimation
 
+This document describes the default **AprilTag/height-reference mode** (`ENABLE_PERSON_GEOLOCATION = 0`). The optional person mode uses **width only**, with its own moving average and calibration described in [navigation-wiring.md](navigation-wiring.md).
+
 ## What the camera measures
 
 HuskyLens supplies a box center, width, and height in pixels. The sketch derives its left, right, top, bottom, and area. Pan centering uses the horizontal box center; box area is reported for diagnostics.

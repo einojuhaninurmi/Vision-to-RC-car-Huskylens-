@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-07 - Optional calibrated person geolocation and wiring plan
+
+- Confirmed the user intends to keep the 270-degree servo. Read the supplied GPS Arduino sketch and Python converter; confirmed 9600-baud UART2 on GPIO16/17 in the old sketch and a two-field/three-field CSV mismatch.
+- Added optional `ENABLE_PERSON_GEOLOCATION` mode, disabled by default. It selects Object Recognition for learned ID 1, uses a five-sample width average, and combines inverse-width range with calibrated chassis heading and camera yaw for local-coordinate estimates.
+- Added real BNO085 SPI and GT-U7 UART2 input handling. Proposed GPS pins are GPIO26/27 so the intended LoRa UART retains GPIO16/17. Added a complete wiring/calibration guide, including conditional power details for the still-unconfirmed BNO085/RTC board variants.
+- Added `calculateTargetGPS(...)`, the requested linear-FOV approximation and an optional calibrated atan model. No 180-degree servo mapping is applied to the present hardware.
+- Kept target coordinates unavailable until GPS/heading are fresh, the target is centered and the servo command has settled, and camera/heading/servo calibrations are confirmed. The range and coordinates are labelled estimates. No fallback location is synthesized.
+- Added a computer-side MGRS converter supporting legacy car data and estimated target records. Original OneDrive reference files were not edited.
+- Validation: 82 C++ numerical assertions and four Python parser tests; default and navigation-enabled source syntax checked against Arduino-ESP32 4.0.0. Full firmware packaging is still blocked by the local esptool error. Sensor wiring, calibration and live coordinate accuracy remain unverified.
+
 ## 2026-12-07 - Hold position after first acquisition
 
 - Addressed the user-reported cycle of acquisition, centering, and renewed search by retaining an acquisition-history flag across detection loss. The servo now holds the last command indefinitely after a target has been found. The five-second timer releases the spatial association gate only.

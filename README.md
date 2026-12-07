@@ -12,6 +12,12 @@ Open [`firmware/camera_bench/camera_bench.ino`](firmware/camera_bench/camera_ben
 
 Follow the [manual installation steps](docs/install-in-arduino.md) to place both required source files in Arduino IDE and upload to the attached board.
 
+## Optional person geolocation experiment
+
+The requested width-based person range, BNO085 chassis heading, GT-U7 GPS input and calibrated 270-degree camera yaw are implemented behind **`ENABLE_PERSON_GEOLOCATION = 0`** in the sketch. Leave it at zero for the current AprilTag camera test. Before selecting `1`, follow the complete [navigation wiring and calibration guide](docs/navigation-wiring.md). That mode selects Object Recognition for learned ID 1 and uses width-only range; target coordinates remain suppressed until valid fixes and all required calibrations are available.
+
+Download the entire `firmware/camera_bench` folder for the experiment: it contains the `.ino`, `camera_geometry.h`, `navigation_math.h`, `person_navigation.h`, and `person_navigation_config.h`. The [computer-side converter](tools/gps_to_mgrs.py) accepts both the older car-GPS CSV formats and the new estimated-target records.
+
 The original AprilTag sketch was found in an **unsaved Arduino IDE temporary folder**, named `sketch_dec7b.ino`. An exact copy is preserved in [`archive/2026-12-07/`](archive/2026-12-07/README.md).
 
 | Setting | Original file | Working camera sketch |
@@ -40,14 +46,23 @@ esp32-robot-car/
     camera_bench/
       camera_bench.ino              Active AprilTag camera test
       camera_geometry.h             Shared box, control, and range calculations
+      navigation_math.h             Width range, bearing and local coordinate projection
+      person_navigation.h           Optional BNO085/GPS data and calibration gates
+      person_navigation_config.h    Proposed pins and measured-calibration settings
   docs/
     camera-bench.md                Inspection, behavior, and test procedure
     hardware.md                    Wiring and unresolved hardware details
     install-in-arduino.md           Arduino IDE installation and upload steps
     roadmap.md                     Progress and later integration milestones
     distance-estimation.md          Calibration and range limitations
+    navigation-wiring.md            Full wiring diagram and person-navigation setup
   tests/
     camera_geometry_checks.cpp      Compile-time regression checks
+    navigation_math_checks.cpp      Projection and calibrated-yaw regression checks
+    test_gps_to_mgrs.py              Computer-side telemetry parser checks
+  tools/
+    gps_to_mgrs.py                  Optional serial-to-MGRS converter
+    requirements.txt               Python converter dependencies
   archive/
     2026-12-07/
       README.md                    Original source location and checksum
