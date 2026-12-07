@@ -1,0 +1,356 @@
+/*
+ * ESP32 Robot Car - AprilTag Camera Bench
+ *
+ * HuskyLens K210: I2C SDA -> GPIO21, SCL -> GPIO22.
+ * Positional servo: signal -> GPIO4, separate supply, shared ground.
+ * Target: learned AprilTag ID 1, horizontal centering only.
+ *
+ * The servo model and pulse-to-angle mapping are still unknown. The working
+ * pulse window comes from the earlier narrow bench settings, not a datasheet.
+ * See docs/camera-bench.md before changing the range or testing motion.
+ */
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <HUSKYLENS.h>
+#include <esp_arduino_version.h>
+#include <stdlib.h>
+
+#include "camera_geometry.h"
+
+HUSKYLENS huskylens;
+
+// Servo output: 50 Hz PWM, with a 20,000 us period.
+constexpr int servoPin = 4;
+constexpr int pwmChannel = 0;  // Used by Arduino-ESP32 2.x.
+constexpr int pwmBits = 14;
+
+// Working pulse window. Verify the servo's model-specific limits separately.
+constexpr int minPulseUs = 1300;
+constexpr int maxPulseUs = 1700;
+constexpr int centerPulseUs = 1500;
+constexpr int stepUs = 2;        // Search increment.
+constexpr int followStepUs = 3;  // Tracking increment.
+
+// Image coordinates and mounting-dependent tracking direction.
+constexpr int tagId = 1;
+constexpr int imageCenterX = 160;
+constexpr int deadbandPx = 15;
+constexpr int followDirection = -1;  // Reverse the sign if tracking increases the image error.
+
+// Keep one spatially consistent box for learned ID 1. Tune only after a bench test.
+constexpr int minimumBoxSizePx = 6;
+constexpr int associationMaxJumpPx = 80;
+constexpr float centerFilterAlpha = 0.35f;
+constexpr float sizeFilterAlpha = 0.25f;
+
+// Optional measured calibration; leave both at zero and use "c 100" at 100 cm instead.
+constexpr float referenceDistanceCm = 0.0f;
+constexpr float referenceBoxHeightPx = 0.0f;
+constexpr int calibrationMinFrames = 5;
+constexpr uint32_t calibrationMaxAgeMs = 250;
+
+// Motion timing, in milliseconds.
+constexpr uint32_t stepIntervalMs = 40;
+constexpr uint32_t endPauseMs = 1000;
+constexpr uint32_t lostWaitMs = 5000;
+
+int pulseUs = centerPulseUs;
+int sweepDirection = 1;
+bool sweepPaused = false;
+bool targetLocked = false;
+bool targetVisible = false;
+bool cameraResponsive = false;
+bool sizeFilterReady = false;
+camera::Box targetBox;
+float filteredCenterX = imageCenterX;
+float filteredHeightPx = 0.0f;
+float relativeReferenceHeightPx = 0.0f;
+float calibratedDistanceCm = referenceDistanceCm;
+float calibratedHeightPx = referenceBoxHeightPx;
+int stableCalibrationFrames = 0;
+char serialLine[40];
+size_t serialLength = 0;
+bool serialOverflow = false;
+
+uint32_t lastStepAt = 0;
+uint32_t lastSeenAt = 0;
+uint32_t pauseStartedAt = 0;
+uint32_t lastLogAt = 0;
+
+// Every motion command is clamped to the configured working window.
+void setServoPulse(int requestedUs) {
+  pulseUs = constrain(requestedUs, minPulseUs, maxPulseUs);
+  const uint32_t duty = uint32_t(pulseUs) * (1UL << pwmBits) / 20000;
+
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(servoPin, duty);
+#else
+  ledcWrite(pwmChannel, duty);
+#endif
+}
+
+// Search slowly and pause at each endpoint before reversing direction.
+void sweep(uint32_t now) {
+  if (sweepPaused) {
+    if (now - pauseStartedAt < endPauseMs) {
+      return;
+    }
+    sweepPaused = false;
+  }
+
+  setServoPulse(pulseUs + sweepDirection * stepUs);
+
+  if (pulseUs == minPulseUs || pulseUs == maxPulseUs) {
+    sweepDirection = pulseUs == maxPulseUs ? -1 : 1;
+    sweepPaused = true;
+    pauseStartedAt = now;
+  }
+}
+
+void printHelp() {
+  Serial.println("Commands: c <cm> = calibrate current target at a measured distance;");
+  Serial.println("          r = clear distance calibration; ? = show commands.");
+  Serial.println("Tracking uses 3 us command steps at a nominal 40 ms interval.");
+}
+
+void calibrateRange(float distanceCm, uint32_t now) {
+  if (!camera::positiveFinite(distanceCm)) {
+    Serial.println("Use a positive measured distance in cm, for example: c 100");
+    return;
+  }
+  if (!cameraResponsive || !targetVisible || !sizeFilterReady ||
+      now - lastSeenAt > calibrationMaxAgeMs || stableCalibrationFrames < calibrationMinFrames) {
+    Serial.println("Calibration needs a fresh, fully visible, centered target for 5 updates.");
+    return;
+  }
+  calibratedDistanceCm = distanceCm;
+  calibratedHeightPx = filteredHeightPx;
+  Serial.printf("Range calibrated: ID %d, %.1f cm, box height %.1f px (RAM only).\n", targetBox.id,
+                calibratedDistanceCm, calibratedHeightPx);
+}
+
+void handleSerialLine(uint32_t now) {
+  serialLine[serialLength] = '\0';
+  if (serialLength == 0) {
+    return;
+  }
+  if (serialLine[0] == 'c' && (serialLine[1] == ' ' || serialLine[1] == '\t')) {
+    char* end = nullptr;
+    const float distanceCm = strtof(serialLine + 1, &end);
+    while (*end == ' ' || *end == '\t') {
+      ++end;
+    }
+    if (*end == '\0') {
+      calibrateRange(distanceCm, now);
+      return;
+    }
+  } else if (serialLength == 1 && serialLine[0] == 'r') {
+    calibratedDistanceCm = 0.0f;
+    calibratedHeightPx = 0.0f;
+    Serial.println("Distance calibration cleared.");
+    return;
+  } else if (serialLength == 1 && serialLine[0] == '?') {
+    printHelp();
+    return;
+  }
+  Serial.println("Unknown command. Use c <cm>, r, or ? and send a newline.");
+}
+
+void readSerialCommands(uint32_t now) {
+  while (Serial.available()) {
+    const char character = static_cast<char>(Serial.read());
+    if (character == '\r') {
+      continue;
+    }
+    if (character == '\n') {
+      if (serialOverflow) {
+        Serial.println("Command too long; discarded.");
+      } else {
+        handleSerialLine(now);
+      }
+      serialLength = 0;
+      serialOverflow = false;
+    } else if (!serialOverflow) {
+      if (serialLength < sizeof(serialLine) - 1) {
+        serialLine[serialLength++] = character;
+      } else {
+        serialOverflow = true;
+      }
+    }
+  }
+}
+
+// Consume every result so camera result order does not decide the target each frame.
+bool selectTarget(camera::Box& selected) {
+  bool found = false;
+  int bestScore = 0;
+  while (huskylens.available()) {
+    const HUSKYLENSResult result = huskylens.read();
+    if (result.command != COMMAND_RETURN_BLOCK || result.ID != tagId) {
+      continue;
+    }
+    const camera::Box candidate(result.ID, result.xCenter, result.yCenter, result.width,
+                                result.height);
+    if (!camera::valid(candidate, minimumBoxSizePx) ||
+        (targetLocked && !camera::canAssociate(candidate, targetBox, associationMaxJumpPx))) {
+      continue;
+    }
+    const int score = camera::selectionScore(candidate, targetLocked, targetBox);
+    if (!found || score < bestScore) {
+      selected = candidate;
+      bestScore = score;
+      found = true;
+    }
+  }
+  return found;
+}
+
+void followTarget(const camera::Box& selected, uint32_t now) {
+  const bool acquiring = !targetLocked;
+  if (acquiring) {
+    filteredCenterX = selected.x;
+    sizeFilterReady = false;
+    relativeReferenceHeightPx = 0.0f;
+    Serial.printf("Locked learned AprilTag ID %d.\n", selected.id);
+  } else {
+    filteredCenterX = camera::smooth(filteredCenterX, selected.x, centerFilterAlpha);
+  }
+  targetBox = selected;
+  targetLocked = true;
+  targetVisible = true;
+  lastSeenAt = now;
+  sweepPaused = false;
+
+  const float errorPx = filteredCenterX - imageCenterX;
+  const bool centered = errorPx >= -deadbandPx && errorPx <= deadbandPx;
+  if (camera::fullyVisible(selected)) {
+    filteredHeightPx = sizeFilterReady
+                           ? camera::smooth(filteredHeightPx, selected.height, sizeFilterAlpha)
+                           : selected.height;
+    sizeFilterReady = true;
+    if (relativeReferenceHeightPx == 0.0f) {
+      relativeReferenceHeightPx = filteredHeightPx;
+    }
+    stableCalibrationFrames = centered ? min(stableCalibrationFrames + 1, calibrationMinFrames) : 0;
+  } else {
+    sizeFilterReady = false;
+    stableCalibrationFrames = 0;
+  }
+
+  const int nextPulse = camera::trackingPulse(pulseUs, errorPx, deadbandPx, followDirection,
+                                             followStepUs, minPulseUs, maxPulseUs);
+  if (nextPulse != pulseUs) {
+    setServoPulse(nextPulse);
+  }
+}
+
+void logStatus(uint32_t now) {
+  if (now - lastLogAt < 500) {
+    return;
+  }
+  lastLogAt = now;
+  if (!targetVisible) {
+    Serial.printf("state=%s servo=%d us\n", targetLocked ? "HOLD" : "SEARCH", pulseUs);
+    return;
+  }
+  const float errorPx = filteredCenterX - imageCenterX;
+  const bool centered = errorPx >= -deadbandPx && errorPx <= deadbandPx;
+  Serial.printf("state=%s id=%d box=(%.1f,%.1f,%d,%d) area=%d px2 cx=%.1f error=%+.1f px "
+                "servo=%d us",
+                centered ? "CENTERED" : "TRACKING", targetBox.id, camera::left(targetBox),
+                camera::top(targetBox), targetBox.width, targetBox.height, camera::area(targetBox),
+                filteredCenterX, errorPx, pulseUs);
+  if (!sizeFilterReady) {
+    Serial.println(" range=unavailable(clipped)");
+    return;
+  }
+  const float rangeCm =
+      camera::estimateRange(calibratedDistanceCm, calibratedHeightPx, filteredHeightPx);
+  if (camera::positiveFinite(rangeCm)) {
+    Serial.printf(" range_cm=%.1f", rangeCm);
+  } else {
+    Serial.print(" range_cm=uncalibrated");
+  }
+  const float relativeRange =
+      camera::estimateRange(1.0f, relativeReferenceHeightPx, filteredHeightPx);
+  Serial.printf(" relative_range=%.2fx height_filtered=%.1f px\n", relativeRange, filteredHeightPx);
+}
+
+void setup() {
+  Serial.begin(115200);
+
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  const bool pwmReady = ledcAttach(servoPin, 50, pwmBits);
+#else
+  const bool pwmReady = ledcSetup(pwmChannel, 50, pwmBits) > 0;
+  if (pwmReady) {
+    ledcAttachPin(servoPin, pwmChannel);
+  }
+#endif
+
+  if (!pwmReady) {
+    Serial.println("PWM initialization failed.");
+    while (true) {
+      delay(1000);
+    }
+  }
+
+  setServoPulse(centerPulseUs);
+  Wire.begin(21, 22);
+
+  while (!huskylens.begin(Wire)) {
+    Serial.println("HuskyLens not found. Check I2C mode, wiring, and power.");
+    delay(1000);
+  }
+
+  if (!huskylens.writeAlgorithm(ALGORITHM_TAG_RECOGNITION)) {
+    Serial.println("Failed to select Tag Recognition mode.");
+    while (true) {
+      delay(1000);
+    }
+  }
+
+  Serial.println("Ready. Show the learned AprilTag with ID 1.");
+  printHelp();
+}
+
+void loop() {
+  const uint32_t now = millis();
+  readSerialCommands(now);
+  if (now - lastStepAt < stepIntervalMs) {
+    return;
+  }
+  lastStepAt = now;
+
+  targetVisible = false;
+  // A communication failure holds the last command and invalidates fresh-range reporting.
+  if (!huskylens.requestBlocks(tagId)) {
+    cameraResponsive = false;
+    stableCalibrationFrames = 0;
+    if (now - lastLogAt >= 1000) {
+      Serial.println("HuskyLens did not respond to the I2C request.");
+      lastLogAt = now;
+    }
+    return;
+  }
+  cameraResponsive = true;
+  const uint32_t frameAt = millis();
+  if (targetLocked && frameAt - lastSeenAt >= lostWaitMs) {
+    targetLocked = false;
+    sizeFilterReady = false;
+    stableCalibrationFrames = 0;
+    Serial.println("Target lock expired; searching or acquiring a new matching box.");
+  }
+
+  camera::Box selected;
+  if (selectTarget(selected)) {
+    followTarget(selected, frameAt);
+  } else {
+    stableCalibrationFrames = 0;
+    if (!targetLocked) {
+      sweep(frameAt);
+    }
+  }
+  logStatus(frameAt);
+}

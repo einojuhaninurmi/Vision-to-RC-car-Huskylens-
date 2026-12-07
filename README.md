@@ -1,1 +1,78 @@
 # Vision-to-RC-car-Huskylens-
+
+An ESP32 robot car project with planned DualShock 4 control over LoRa and a separate FPV video link.
+
+**Current milestone:** center a learned AprilTag (ID 1) using a HuskyLens K210 and a positional camera servo on the bench.
+
+The current version keeps one spatially consistent target, smooths its pixel center, and uses fixed **3 us tracking increments**. Serial Monitor reports box geometry and a relative range estimate. Send `c 100` with a newline while the target is centered at a measured 100 cm to enable an approximate centimeter estimate. See [distance estimation](docs/distance-estimation.md).
+
+## Start here
+
+Open [`firmware/camera_bench/camera_bench.ino`](firmware/camera_bench/camera_bench.ino) in Arduino IDE. This is the working sketch for further camera tests.
+
+Follow the [manual installation steps](docs/install-in-arduino.md) to place both required source files in Arduino IDE and upload to the attached board.
+
+The original AprilTag sketch was found in an **unsaved Arduino IDE temporary folder**, named `sketch_dec7b.ino`. An exact copy is preserved in [`archive/2026-12-07/`](archive/2026-12-07/README.md).
+
+| Setting | Original file | Working camera sketch |
+| --- | --- | --- |
+| Tracking direction, `followDirection` | `-1` | `-1` |
+| Declared tracking step, `followStepUs` | `3 us`, unused | `3 us`, used for tracking |
+| Effective tracking step | `2 us`, through `stepUs` | `3 us` |
+| Search step, `stepUs` | `2 us` | `2 us` |
+| Minimum pulse, `minPulseUs` | `500 us` | `1300 us` |
+| Maximum pulse, `maxPulseUs` | `2000 us` | `1700 us` |
+| Startup pulse, `centerPulseUs` | `1500 us` | `1500 us` |
+| Update interval | `40 ms` | `40 ms` |
+
+The working range restores the narrower values from the project history. **The servo model, rated supply voltage, pulse limits, and physical travel remain unverified.** These values do not establish a safe full range or a pulse-to-angle calibration. `1500 us` is the configured startup position; its physical angle is unknown.
+
+## Project layout
+
+```text
+esp32-robot-car/
+  README.md                         Project entry point
+  AGENTS.md                         Guidance for future coding work
+  CHANGELOG.md                      Changes made to this project
+  firmware/
+    camera_bench/
+      camera_bench.ino              Active AprilTag camera test
+      camera_geometry.h             Shared box, control, and range calculations
+  docs/
+    camera-bench.md                Inspection, behavior, and test procedure
+    hardware.md                    Wiring and unresolved hardware details
+    install-in-arduino.md           Arduino IDE installation and upload steps
+    roadmap.md                     Progress and later integration milestones
+    distance-estimation.md          Calibration and range limitations
+  tests/
+    camera_geometry_checks.cpp      Compile-time regression checks
+  archive/
+    2026-12-07/
+      README.md                    Original source location and checksum
+      sketch_dec7b/
+        sketch_dec7b.ino            Unmodified source snapshot
+```
+
+## Build and run
+
+1. Select the **ESP32 Dev Module** board in Arduino IDE for the ESP32-WROOM DevKit.
+2. Install/select the ESP32 board package and the DFRobot **HUSKYLENS** library. The local installation inspected during setup has Arduino-ESP32 `2.0.17` and HUSKYLENS `1.0.1`.
+3. Open `firmware/camera_bench/camera_bench.ino` and use **Verify**.
+4. Review the [wiring](docs/hardware.md) and [bench procedure](docs/camera-bench.md#bench-test-procedure) before uploading.
+5. After upload, open Serial Monitor at **115200 baud** with a newline line ending. Set HuskyLens to I2C and use the learned AprilTag with ID 1. Send `?` for calibration commands.
+
+For a command-line build, run from the project root:
+
+```powershell
+arduino-cli compile --fqbn esp32:esp32:esp32 --build-path "$env:TEMP\esp32-robot-car-build" firmware/camera_bench
+```
+
+The sketch retains separate LEDC branches for Arduino-ESP32 2.x and 3.x. See [Espressif's LEDC migration notes](https://docs.espressif.com/projects/arduino-esp32/en/latest/migration_guides/2.x_to_3.0.html#ledc) for the API differences. A build result and a physical bench result are recorded separately in the [camera notes](docs/camera-bench.md#validation).
+
+## Next milestone
+
+Record the servo model, verify both tracking directions, and calibrate/check range at measured distances. The algorithm still recognizes AprilTags, so an estimate for a person carrying the tag is an estimate to that tag. Keep the bench behavior as the baseline before adding radio control or drive motors. The [roadmap](docs/roadmap.md#deferred-camera-ideas) records marker-free tracking and separate ranging ideas for later review.
+
+## Storage
+
+This project was initially assembled under `%TEMP%\esp32-robot-car` because Windows denied creating it under `C:\Users\einoj\Projects` and `C:\Users\einoj\Documents\ChatGPT`. The project is also stored in the [GitHub repository](https://github.com/einojuhaninurmi/Vision-to-RC-car-Huskylens-). Clone the repository or download and extract its ZIP into a permanent writable folder for ongoing work. All internal project links are relative.

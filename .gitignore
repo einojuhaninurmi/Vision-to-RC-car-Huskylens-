@@ -1,0 +1,16 @@
+# Generated Arduino output and local build directories.
+build/
+.build/
+*.bin
+*.elf
+*.hex
+*.map
+*.o
+*.d
+
+# Local editor and operating system files.
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
