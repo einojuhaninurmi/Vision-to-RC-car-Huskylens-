@@ -12,7 +12,12 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+// HUSKYLENS 1.0.1 has an unused non-void method without a return statement.
+// Keep that legacy header diagnostic visible as a warning on newer ESP32 toolchains.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic warning "-Wreturn-type"
 #include <HUSKYLENS.h>
+#pragma GCC diagnostic pop
 #include <esp_arduino_version.h>
 #include <stdlib.h>
 
@@ -35,7 +40,9 @@ constexpr int followStepUs = 3;  // Tracking increment.
 // Image coordinates and mounting-dependent tracking direction.
 constexpr int tagId = 1;
 constexpr int imageCenterX = 160;
-constexpr int deadbandPx = 15;
+constexpr int deadbandPx = 15;        // Stop correcting inside this band.
+constexpr int resumeDeadbandPx = 22;  // Resume only after a clear move out of the center.
+static_assert(resumeDeadbandPx > deadbandPx, "Resume band must exceed the stop band.");
 constexpr int followDirection = -1;  // Reverse the sign if tracking increases the image error.
 
 // Keep one spatially consistent box for learned ID 1. Tune only after a bench test.
@@ -53,12 +60,15 @@ constexpr uint32_t calibrationMaxAgeMs = 250;
 // Motion timing, in milliseconds.
 constexpr uint32_t stepIntervalMs = 40;
 constexpr uint32_t endPauseMs = 1000;
-constexpr uint32_t lostWaitMs = 5000;
+constexpr uint32_t lostWaitMs = 5000;  // Expire the spatial gate, never restart search.
+constexpr uint32_t filterResetGapMs = 250;
 
 int pulseUs = centerPulseUs;
 int sweepDirection = 1;
 bool sweepPaused = false;
 bool targetLocked = false;
+bool targetSeenBefore = false;  // Cleared only by an explicit search command or reset.
+bool trackingActive = false;
 bool targetVisible = false;
 bool cameraResponsive = false;
 bool sizeFilterReady = false;
@@ -110,7 +120,8 @@ void sweep(uint32_t now) {
 
 void printHelp() {
   Serial.println("Commands: c <cm> = calibrate current target at a measured distance;");
-  Serial.println("          r = clear distance calibration; ? = show commands.");
+  Serial.println("          r = clear distance calibration; s = restart search; ? = help.");
+  Serial.println("After first acquisition, target loss holds position until it is visible again.");
   Serial.println("Tracking uses 3 us command steps at a nominal 40 ms interval.");
 }
 
@@ -150,11 +161,21 @@ void handleSerialLine(uint32_t now) {
     calibratedHeightPx = 0.0f;
     Serial.println("Distance calibration cleared.");
     return;
+  } else if (serialLength == 1 && serialLine[0] == 's') {
+    targetLocked = false;
+    targetSeenBefore = false;
+    targetVisible = false;
+    trackingActive = false;
+    sizeFilterReady = false;
+    stableCalibrationFrames = 0;
+    sweepPaused = false;
+    Serial.println("Search restarted by command; scanning from the current position.");
+    return;
   } else if (serialLength == 1 && serialLine[0] == '?') {
     printHelp();
     return;
   }
-  Serial.println("Unknown command. Use c <cm>, r, or ? and send a newline.");
+  Serial.println("Unknown command. Use c <cm>, r, s, or ? and send a newline.");
 }
 
 void readSerialCommands(uint32_t now) {
@@ -208,16 +229,21 @@ bool selectTarget(camera::Box& selected) {
 
 void followTarget(const camera::Box& selected, uint32_t now) {
   const bool acquiring = !targetLocked;
-  if (acquiring) {
+  // Do not continue correcting from stale filtered coordinates after a detection gap.
+  if (acquiring || now - lastSeenAt > filterResetGapMs) {
     filteredCenterX = selected.x;
-    sizeFilterReady = false;
-    relativeReferenceHeightPx = 0.0f;
-    Serial.printf("Locked learned AprilTag ID %d.\n", selected.id);
+    trackingActive = acquiring;
   } else {
     filteredCenterX = camera::smooth(filteredCenterX, selected.x, centerFilterAlpha);
   }
+  if (acquiring) {
+    sizeFilterReady = false;
+    relativeReferenceHeightPx = 0.0f;
+    Serial.printf("Locked learned AprilTag ID %d.\n", selected.id);
+  }
   targetBox = selected;
   targetLocked = true;
+  targetSeenBefore = true;
   targetVisible = true;
   lastSeenAt = now;
   sweepPaused = false;
@@ -238,8 +264,12 @@ void followTarget(const camera::Box& selected, uint32_t now) {
     stableCalibrationFrames = 0;
   }
 
-  const int nextPulse = camera::trackingPulse(pulseUs, errorPx, deadbandPx, followDirection,
-                                             followStepUs, minPulseUs, maxPulseUs);
+  trackingActive =
+      camera::shouldCorrect(errorPx, trackingActive, deadbandPx, resumeDeadbandPx);
+  const int nextPulse = trackingActive
+                            ? camera::trackingPulse(pulseUs, errorPx, deadbandPx, followDirection,
+                                                    followStepUs, minPulseUs, maxPulseUs)
+                            : pulseUs;
   if (nextPulse != pulseUs) {
     setServoPulse(nextPulse);
   }
@@ -251,14 +281,14 @@ void logStatus(uint32_t now) {
   }
   lastLogAt = now;
   if (!targetVisible) {
-    Serial.printf("state=%s servo=%d us\n", targetLocked ? "HOLD" : "SEARCH", pulseUs);
+    Serial.printf("state=%s servo=%d us\n", targetSeenBefore ? "HOLD" : "SEARCH", pulseUs);
     return;
   }
   const float errorPx = filteredCenterX - imageCenterX;
   const bool centered = errorPx >= -deadbandPx && errorPx <= deadbandPx;
   Serial.printf("state=%s id=%d box=(%.1f,%.1f,%d,%d) area=%d px2 cx=%.1f error=%+.1f px "
                 "servo=%d us",
-                centered ? "CENTERED" : "TRACKING", targetBox.id, camera::left(targetBox),
+                centered ? "CENTERED" : (trackingActive ? "TRACKING" : "HOLD"), targetBox.id, camera::left(targetBox),
                 camera::top(targetBox), targetBox.width, targetBox.height, camera::area(targetBox),
                 filteredCenterX, errorPx, pulseUs);
   if (!sizeFilterReady) {
@@ -327,6 +357,7 @@ void loop() {
   // A communication failure holds the last command and invalidates fresh-range reporting.
   if (!huskylens.requestBlocks(tagId)) {
     cameraResponsive = false;
+    trackingActive = false;
     stableCalibrationFrames = 0;
     if (now - lastLogAt >= 1000) {
       Serial.println("HuskyLens did not respond to the I2C request.");
@@ -338,17 +369,21 @@ void loop() {
   const uint32_t frameAt = millis();
   if (targetLocked && frameAt - lastSeenAt >= lostWaitMs) {
     targetLocked = false;
+    trackingActive = false;
     sizeFilterReady = false;
     stableCalibrationFrames = 0;
-    Serial.println("Target lock expired; searching or acquiring a new matching box.");
+    Serial.println("Spatial lock expired; holding position and waiting for learned ID 1.");
   }
 
   camera::Box selected;
   if (selectTarget(selected)) {
     followTarget(selected, frameAt);
   } else {
+    trackingActive = false;
     stableCalibrationFrames = 0;
-    if (!targetLocked) {
+    // Scan only before the first acquisition (or after an explicit 's' command).
+    // A missing target must never trigger motion after it has already been found.
+    if (!targetSeenBefore) {
       sweep(frameAt);
     }
   }

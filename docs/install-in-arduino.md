@@ -21,9 +21,9 @@ If copying the files manually, create a folder named `camera_bench`, place both 
 2. Select **Tools > Port > COM10**, if it is still the port belonging to the attached ESP32. COM10 was the USB serial port observed during setup; unplugging/reconnecting may change it.
 3. Use **Verify** first, then **Upload** when verification succeeds. The existing camera sketch will be replaced on the board, and startup will command `1500 us` followed by the configured search behavior.
 4. Open Serial Monitor at **115200 baud** with **Newline** or **Both NL & CR** selected. The previous window used **Carriage Return** alone; change that setting because the command reader processes a command at a newline.
-5. Show the learned AprilTag ID 1 and check tracking in both directions.
+5. Show the learned AprilTag ID 1 and check tracking in both directions. Once centered, the servo holds its pulse command. Remove the tag for more than five seconds and check that it stays still; bring the tag back into view to resume tracking. Send `s` with a newline if you explicitly want to restart search.
 
-The tracking command increment is `3 us`, the search increment is `2 us`, and the pulse window remains `1300-1700 us`. The servo model and mechanical travel still need checking against those values.
+The tracking command increment is `3 us`, the search increment is `2 us`, and the pulse window remains `1300-1700 us`. Active centering stops within +/-15 px; after settling, it resumes only beyond +/-22 px. Automatic search ends at the first acquisition and does not restart on target loss. The servo model and mechanical travel still need checking against those values.
 
 ## Distance calibration
 

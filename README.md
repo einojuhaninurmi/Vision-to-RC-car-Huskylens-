@@ -4,7 +4,7 @@ An ESP32 robot car project with planned DualShock 4 control over LoRa and a sepa
 
 **Current milestone:** center a learned AprilTag (ID 1) using a HuskyLens K210 and a positional camera servo on the bench.
 
-The current version keeps one spatially consistent target, smooths its pixel center, and uses fixed **3 us tracking increments**. Serial Monitor reports box geometry and a relative range estimate. Send `c 100` with a newline while the target is centered at a measured 100 cm to enable an approximate centimeter estimate. See [distance estimation](docs/distance-estimation.md).
+The current version keeps one spatially consistent target, smooths its pixel center, and uses fixed **3 us tracking increments**. After the first acquisition it holds position through detection gaps, without automatically scanning again. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and a relative range estimate. Send `c 100` with a newline while the target is centered at a measured 100 cm to enable an approximate centimeter estimate. See [distance estimation](docs/distance-estimation.md).
 
 ## Start here
 
@@ -24,6 +24,8 @@ The original AprilTag sketch was found in an **unsaved Arduino IDE temporary fol
 | Maximum pulse, `maxPulseUs` | `2000 us` | `1700 us` |
 | Startup pulse, `centerPulseUs` | `1500 us` | `1500 us` |
 | Update interval | `40 ms` | `40 ms` |
+| Search after a target has been found | Automatic after loss timeout | Explicit `s` command or board reset only |
+| Centering stop / resume bands | `15 px` / `15 px` | `15 px` / `22 px` |
 
 The working range restores the narrower values from the project history. **The servo model, rated supply voltage, pulse limits, and physical travel remain unverified.** These values do not establish a safe full range or a pulse-to-angle calibration. `1500 us` is the configured startup position; its physical angle is unknown.
 

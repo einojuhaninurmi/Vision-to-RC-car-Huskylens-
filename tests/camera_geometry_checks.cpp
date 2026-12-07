@@ -67,3 +67,16 @@ static_assert(camera::estimateRange(0, 80, 40) == 0, "No fake range before calib
 static_assert(camera::estimateRange(100, 0, 40) == 0, "Reject missing reference height");
 static_assert(camera::estimateRange(100, 80, 0) == 0, "Do not divide by zero");
 static_assert(camera::estimateRange(-100, 80, 40) == 0, "Reject negative reference distance");
+
+// Settle at +/-15 px, then ignore small center jitter until error exceeds +/-22 px.
+static_assert(!camera::shouldCorrect(0, false, 15, 22), "Centered target must remain idle");
+static_assert(!camera::shouldCorrect(15, true, 15, 22), "Stop at the positive stop boundary");
+static_assert(!camera::shouldCorrect(-15, true, 15, 22), "Stop at the negative stop boundary");
+static_assert(camera::shouldCorrect(16, true, 15, 22), "Continue an active correction to the stop band");
+static_assert(camera::shouldCorrect(-16, true, 15, 22), "Continue left-side correction to the stop band");
+static_assert(!camera::shouldCorrect(16, false, 15, 22), "Do not restart for small positive jitter");
+static_assert(!camera::shouldCorrect(-16, false, 15, 22), "Do not restart for small negative jitter");
+static_assert(!camera::shouldCorrect(22, false, 15, 22), "Hold at the positive resume boundary");
+static_assert(!camera::shouldCorrect(-22, false, 15, 22), "Hold at the negative resume boundary");
+static_assert(camera::shouldCorrect(23, false, 15, 22), "Resume for a clear rightward move");
+static_assert(camera::shouldCorrect(-23, false, 15, 22), "Resume for a clear leftward move");

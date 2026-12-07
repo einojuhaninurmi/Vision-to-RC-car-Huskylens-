@@ -39,7 +39,7 @@ For example, a tag that was 80 pixels tall at 100 cm gives an estimate of 200 cm
 - Height is smoothed with an exponential moving average: `filteredHeight += 0.25 * (height - filteredHeight)`.
 - A box touching a two-pixel image-edge margin is treated as possibly clipped. Its range is marked unavailable, and it cannot be used for calibration.
 - Missing, invalid, tiny, and I2C-failed measurements do not produce fresh range values. Calibration requires a visible measurement no older than 250 ms.
-- During the five-second target-loss hold, the sketch reports `HOLD` without a stale distance.
+- After target loss, the sketch holds position indefinitely and reports `HOLD` without a stale distance. The five-second timer releases the spatial association gate only; it does not restart scanning.
 - Height is used directly for inverse-scale range. Pixel area is not treated as linearly proportional to distance.
 
 Tag tilt, perspective, lens distortion, changing detection boxes, and filter lag affect this estimate. A person-sized box would also vary with pose, cropping, and which body region the detector encloses. Keep these limitations visible when evaluating later person tracking. The output is a bench estimate and currently drives no motors or distance-control loop.

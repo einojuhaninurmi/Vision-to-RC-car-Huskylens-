@@ -52,11 +52,11 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 4. Before the first tag sighting, search immediately in `2 us` increments. Pause for `1000 ms` at each configured endpoint and reverse.
 5. Read every returned block for learned ID 1. Reject invalid coordinates and boxes smaller than 6 pixels. When acquiring a target, choose the largest eligible box.
 6. During an established lock, choose the compatible box closest to the previous center, rather than switching to whichever box is first or largest. A compatible box has the same ID, a center no more than 80 pixels from the previous center, and width/height between half and twice the previous dimensions.
-7. Smooth the horizontal center with `filteredX += 0.35 * (rawX - filteredX)`, then compute `errorPx = filteredX - 160`. Initialize the filter directly from a newly acquired target.
-8. Hold position when the filtered center is inside the inclusive deadband `145 <= filteredX <= 175`. Outside it, change the requested pulse by exactly `3 us` per valid update, except for a smaller final step when clamping to a pulse limit. Search continues to use `2 us` increments.
-9. After a successful camera request with no compatible block, hold the last position for up to `5000 ms` from the last sighting. Then release the lock and resume searching or acquire a new eligible box. A returning box outside the association gate waits until the old lock expires.
+7. Smooth the horizontal center with `filteredX += 0.35 * (rawX - filteredX)`, then compute `errorPx = filteredX - 160`. Initialize the filter directly on acquisition and reset it to the fresh measurement after a detection gap longer than 250 ms.
+8. On first acquisition, correct until the filtered center enters `145 <= filteredX <= 175` (+/-15 px), then hold the pulse command. After settling, resume only beyond +/-22 px. This hysteresis prevents small box jitter from repeatedly restarting motion. Active correction uses exactly `3 us` per valid update, except for a smaller final step at a pulse limit. Search uses `2 us` increments.
+9. After the first acquisition, a missing or rejected block holds the last servo command indefinitely. After `5000 ms`, release only the stale spatial association gate so a returning learned ID 1 can be selected elsewhere in the image. Never restart scanning from this timeout. Search is allowed only before the first acquisition, after a board reset, or after an explicit `s` command.
 10. If an I2C request fails, return without updating motion. PWM holds the previous command, distance is not reported, and calibration is refused. Repeated failures keep holding rather than triggering search.
-11. Report the raw box's left/top/width/height in pixels, area in square pixels, filtered center, centering error, servo command, and available range information every 500 ms. `HOLD` and `SEARCH` messages contain no stale range.
+11. Report the raw box's left/top/width/height in pixels, area in square pixels, filtered center, centering error, servo command, and available range information every 500 ms. Missing-target `HOLD` and `SEARCH` messages contain no stale range. A visible box in the 15-22 px hysteresis zone can report `HOLD` with fresh geometry and range.
 
 ### Tracking parameters
 
@@ -64,6 +64,10 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 | --- | --- | --- |
 | `followStepUs` | `3` | Fixed tracking command increment, independent of pixel error magnitude |
 | `stepUs` | `2` | Search command increment |
+| `deadbandPx` | `15` | Stop active centering inside this band |
+| `resumeDeadbandPx` | `22` | Restart only beyond this band after settling |
+| `lostWaitMs` | `5000` | Expire spatial association, without restarting search |
+| `filterResetGapMs` | `250` | Reset stale center smoothing after a detection gap |
 | `minimumBoxSizePx` | `6` | Reject tiny or malformed detections |
 | `associationMaxJumpPx` | `80` | Maximum center displacement accepted while locked |
 | `centerFilterAlpha` | `0.35` | Smooth horizontal measurement noise |
@@ -85,7 +89,7 @@ Spatial association reduces accidental switches but cannot guarantee the identit
 4. Confirm HuskyLens is in I2C mode and that the AprilTag has been learned as ID 1. Observe the startup position and initial search.
 5. Put the tag near the center. Check that the servo holds position inside the deadband.
 6. Move the tag slightly to the left, then slightly to the right. Check that camera movement brings the tag back toward the center. If it moves away, stop the test and reverse `followDirection` before retrying.
-7. Remove the tag after a successful sighting. Check the approximate five-second hold, followed by slow search and endpoint pauses.
+7. Remove the tag after a successful sighting for more than five seconds. Check that the servo stays at the same command and the state remains `HOLD`, without a new sweep. Bring the tag back into the image and check that centering resumes. Move it near the 15-22 px boundary to check the settled deadband. Send `s` with a newline only when you want to restart scanning.
 8. Present another learned ID and confirm it is ignored. If using duplicate ID-1 tags, check continuity with an extra larger box; identical crossing targets remain ambiguous.
 9. Keep the target fully in frame, center it, measure its distance, and follow the [range calibration procedure](distance-estimation.md). Check a second measured distance and edge clipping.
 10. Record the observed results below. Change one tuning parameter at a time.
@@ -98,6 +102,8 @@ Spatial association reduces accidental switches but cannot guarantee the identit
 | Exact archived copy | SHA-256 verified; see [archive metadata](../archive/2026-12-07/README.md) |
 | Box/control/range regression checks | C++11 compile-time assertions passed with the installed ESP32 GCC toolchain |
 | Active sketch, Arduino-ESP32 2.0.17 source syntax | Passed with the actual core, Wire, and installed HUSKYLENS headers |
+| Hold-after-acquisition update, mathematical checks | All 51 C++11 assertions passed, including 11 hysteresis cases |
+| Hold-after-acquisition update, Arduino-ESP32 4.0.0 source syntax | Passed with actual core/library headers and the LEDC pin API branch |
 | Active sketch, Arduino-ESP32 2.0.17 | Build attempted; blocked in esptool prebuild before sketch compilation |
 | Arduino-ESP32 3.x branch | Retained; not compiled in this setup |
 | Firmware upload during setup | Not performed |
@@ -124,6 +130,9 @@ For the box-tracking update, the real `.ino` was separately checked with `-fsynt
 
 ### Bench observations
 
+For the hold-after-acquisition update, the currently installed board package is Arduino-ESP32 4.0.0. Its source syntax check passed after limiting the old HUSKYLENS header's missing-return diagnostic to a warning around that include. The affected unused library method is not called by this sketch. A full CLI build was attempted and still stopped at esptool DLL extraction. This source check does not establish a successful full firmware build or hardware result. The revised 2.x branch was not recompiled after the local package changed.
+
 | Date | Servo model / supply | Parameters changed | Observed result |
 | --- | --- | --- | --- |
-| Pending | Unknown | Single-box selection, filtered centering, `1300-1700 us`, tracking `3 us`, calibrated range output | Awaiting a physical test |
+| 2026-12-07 | Unknown | Previous imported firmware | User reports upload succeeded and centering works, followed by repeated search/acquisition cycles |
+| Pending | Unknown | Hold after first acquisition, 15/22 px hysteresis, manual search restart | Updated behavior awaits a physical test |

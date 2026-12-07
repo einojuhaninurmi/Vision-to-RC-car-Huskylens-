@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-07 - Hold position after first acquisition
+
+- Addressed the user-reported cycle of acquisition, centering, and renewed search by retaining an acquisition-history flag across detection loss. The servo now holds the last command indefinitely after a target has been found. The five-second timer releases the spatial association gate only.
+- Added explicit `s` command to restart scanning from the current position. Board reset also starts the initial search.
+- Added centering hysteresis: stop correction inside +/-15 px and resume beyond +/-22 px after settling. Initial acquisition still centers to the 15 px band.
+- Reset stale center smoothing on detection gaps over 250 ms and stop applying corrections to missing measurements.
+- Kept 3 us tracking steps, 2 us search steps, 1300-1700 us pulse limits, direction -1, PWM configuration, and distance calibration.
+- Added 11 compile-time hysteresis regression assertions. Physical verification of this change is pending.
+- Passed all 51 C++11 mathematical assertions. The updated sketch passed a source syntax check against the currently installed Arduino-ESP32 4.0.0, using its LEDC pin API branch. The local package changed from the earlier 2.0.17 setup.
+- Scoped a legacy HUSKYLENS 1.0.1 missing-return diagnostic to a warning inside that library header. The unused `checkFirmwareVersion()` method is not called by this sketch; application diagnostics remain unchanged. The installed library files were not edited.
+- The full 4.0.0 CLI build still stops in esptool's DLL extraction step before firmware generation; the updated source has not been uploaded or physically verified by the assistant.
+
 ## 2026-12-07 - GitHub project import
 
 - Imported the latest camera bench sketch, shared geometry header, regression checks, English documentation, project guidance, and configuration from the local project.

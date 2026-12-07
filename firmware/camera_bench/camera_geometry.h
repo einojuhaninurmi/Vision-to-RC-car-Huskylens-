@@ -60,6 +60,12 @@ constexpr int clampPulse(int pulse, int minimum, int maximum) {
   return pulse < minimum ? minimum : (pulse > maximum ? maximum : pulse);
 }
 
+// Hysteresis: settle inside the stop band; reject small jitter until the resume band is crossed.
+constexpr bool shouldCorrect(float errorPx, bool correcting, int stopBandPx, int resumeBandPx) {
+  return errorPx > (correcting ? stopBandPx : resumeBandPx) ||
+         errorPx < -(correcting ? stopBandPx : resumeBandPx);
+}
+
 // This is a fixed pulse increment, not a proportional speed or degrees-per-second value.
 constexpr int trackingPulse(int currentPulse, float errorPx, int deadbandPx, int direction,
                             int incrementUs, int minimum, int maximum) {
