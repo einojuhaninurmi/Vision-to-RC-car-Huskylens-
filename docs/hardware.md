@@ -1,6 +1,8 @@
 # Hardware and wiring
 
-## Current camera bench
+## Current combined bench
+
+Use the [combined sensor test guide](sensor-bench.md) for the complete current wiring and commands.
 
 | Device or signal | Connection | Status |
 | --- | --- | --- |
@@ -8,7 +10,7 @@
 | HuskyLens | DFRobot HuskyLens K210, I2C mode | Current camera |
 | HuskyLens SDA | ESP32 GPIO21 | Explicitly configured in the sketch |
 | HuskyLens SCL | ESP32 GPIO22 | Explicitly configured in the sketch |
-| Servo signal | ESP32 GPIO4 | Explicitly configured in the sketch |
+| Servo signal | ESP32 GPIO27 | Explicitly configured in the sketch |
 | Servo supply | Separate power supply | User-reported arrangement |
 | Ground | Common ground between ESP32 and servo supply | User-reported arrangement |
 | Servo | Advertised 270-degree PWM positional servo | Exact model unknown |
@@ -26,8 +28,8 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 | PS4 DualShock 4 | Driver input over Bluetooth | Bluepad32 planned; connection not confirmed here |
 | Two Seeed Grove LoRa Radio 433 MHz modules | Control packets between ESP32 boards | One module returned `0x12` in a UART test; two-module radio link unconfirmed |
 | L298N and motors | Vehicle drive | Outside the camera bench sketch |
-| BNO085 | Vehicle orientation | Optional SPI reader implemented; exact breakout and wiring unverified |
-| Goouuu Tech GT-U7 GPS | Vehicle position | Optional UART2 reader; proposed RX26/TX27 at 9600 baud |
+| BNO085 | Vehicle orientation | SPI reader implemented; user confirmed Adafruit STEMMA QT breakout; live operation unverified |
+| Goouuu Tech GT-U7 GPS | Vehicle position | Receive-only UART2 RX26, TX disabled, 9600 baud; GPS RXD disconnected |
 | Radiolink 5.8 GHz analog AIO camera | Separate FPV video transmitter/camera | User-reported hardware |
 | FPV receiver | Receive the analog video | Still on the shopping list |
 
@@ -39,7 +41,7 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 - ESP32 TX: GPIO17.
 - Observed response: `0x12` from one module.
 
-This response is a historical observation. It does not by itself establish an over-the-air link, packet reliability, or successful control between two ESP32 boards. The default camera mode includes no LoRa, Bluetooth or motor control and initializes no navigation sensors. Optional BNO085/GPS support is disabled behind `ENABLE_PERSON_GEOLOCATION`; see the [complete navigation wiring plan](navigation-wiring.md). The user also reports a High Accuracy Pi RTC; its DS3231 board identity and power wiring need confirmation.
+This response is a historical observation. It does not by itself establish an over-the-air link, packet reliability, or successful control between two ESP32 boards. The current combined mode includes no LoRa, Bluetooth or motor control. `ENABLE_PERSON_GEOLOCATION = 1` now enables BNO085/GPS/DS3231 diagnostics by default; `0` retains the earlier AprilTag-only mode. See the [complete navigation wiring plan](navigation-wiring.md). The user also reports a High Accuracy Pi RTC; its DS3231 board identity and power wiring need confirmation. The agreed layout places the RTC on the shield I2C port and HuskyLens directly on GPIO21/22. The Aalto shield's SDA21/SCL22 routing still needs checking.
 
 ## Separate controller roles
 

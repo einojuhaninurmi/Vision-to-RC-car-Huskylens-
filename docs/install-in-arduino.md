@@ -1,43 +1,29 @@
-# Install the updated camera sketch
+# Install the combined camera and sensor sketch
 
-## Files and folder
-
-Extract the complete project ZIP into a permanent writable folder. Keep these three files together:
+Download and extract the complete project ZIP into a permanent writable folder. Keep **all six files** together:
 
 ```text
-firmware/
-  camera_bench/
-    camera_bench.ino
-    camera_geometry.h
-    stable_target_gate.h
+firmware/camera_bench/
+  camera_bench.ino
+  camera_geometry.h
+  stable_target_gate.h
+  navigation_math.h
+  person_navigation.h
+  person_navigation_config.h
 ```
 
-Open `camera_bench.ino` in Arduino IDE. The header should also appear as a tab. All three files are required for the default camera build; the `.ino` includes both headers using local includes.
+Open `camera_bench.ino` in Arduino IDE. Replace the old files as a complete set. Do not paste the whole program inside an older sketch.
 
-For the optional BNO085/GPS person mode, download the **entire** `firmware/camera_bench` folder, including its three additional navigation headers. Keep `ENABLE_PERSON_GEOLOCATION` at `0` for the present camera test. The mode/pin/calibration changes for setting it to `1` are described in [navigation-wiring.md](navigation-wiring.md).
+1. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit** in Library Manager.
+2. Select **ESP32 Dev Module** from the ESP32 board package. The latest source check used Arduino-ESP32 **4.0.0**. Separate LEDC branches for 2.x and >=3 remain in the sketch.
+3. Select the actual USB port. COM10 was observed earlier; it can change.
+4. Follow [sensor-bench.md](sensor-bench.md) for wiring: servo **GPIO27**, GPS TXD to **GPIO26**, GPS RXD disconnected, BNO085 SPI, HuskyLens direct I2C and RTC through the shield I2C port.
+5. Use **Verify**, then **Upload**. Startup commands 1500 us and begins the configured initial search once the camera is ready. Keep the mechanics clear.
+6. Open Serial Monitor at **115200 baud** with **Newline** or **Both NL & CR**. Carriage Return alone does not submit commands.
+7. The default `ENABLE_PERSON_GEOLOCATION = 1` selects **Object Recognition, learned ID 1**, with live GPS/IMU/RTC status. Teach the intended target in that algorithm. Set the flag to 0 only for the earlier AprilTag-only bench.
 
-If copying the files manually, create a folder named `camera_bench`, place all three files in it, and then open `camera_bench.ino`. Use the complete updated files rather than inserting the whole sketch into the middle of the previous code. The source inspected in Arduino IDE was `sketch_dec7b.ino`; it is preserved in the archive.
+Use `?` for help. `p 1500` holds the servo; `a` resumes automatic movement; `d` prints sensor status. GPS/IMU/RTC lines also appear every second without a visible target. `t` explicitly sets the DS3231 from fresh GPS UTC; startup never sets the RTC automatically.
 
-## Arduino IDE
+Tracking stays at 3 us command increments, search at 2 us, and the pulse window at 1300-1700 us. Send `c 300` at a measured 3 m to calibrate the width model. Servo yaw and true-north heading require separate measured calibration before target coordinates are emitted.
 
-1. Select **ESP32 Dev Module** from the installed ESP32 board package. The inspected package is Arduino-ESP32 `2.0.17`.
-2. Select **Tools > Port > COM10**, if it is still the port belonging to the attached ESP32. COM10 was the USB serial port observed during setup; unplugging/reconnecting may change it.
-3. Use **Verify** first, then **Upload** when verification succeeds. The existing camera sketch will be replaced on the board, and startup will command `1500 us` followed by the configured search behavior.
-4. Open Serial Monitor at **115200 baud** with **Newline** or **Both NL & CR** selected. The previous window used **Carriage Return** alone; change that setting because the command reader processes a command at a newline.
-5. Show the learned AprilTag ID 1 and check tracking in both directions. Once centered, the servo holds its pulse command. Remove the tag for more than five seconds and check that it stays still; bring the tag back into view to resume tracking. Send `s` with a newline if you explicitly want to restart search.
-
-The tracking command increment is `3 us`, the search increment is `2 us`, and the pulse window remains `1300-1700 us`. Active centering stops within +/-15 px; after settling, it resumes only beyond +/-22 px. Automatic search ends at the first acquisition and does not restart on target loss. The servo model and mechanical travel still need checking against those values.
-
-## Distance calibration
-
-Keep the same tag centered and fully visible at a measured 100 cm. Let the displayed height settle, then send:
-
-```text
-c 100
-```
-
-The program will report the calibration and start displaying `range_cm`. Use your actual measured distance in the command if it differs from 100 cm. `r` clears calibration and `?` prints help. Calibration is lost on reset. See [distance-estimation.md](distance-estimation.md) for the calculation and its limitations.
-
-## Verification status
-
-The actual source and the shared mathematical calculations passed the checks documented in [camera-bench.md](camera-bench.md#validation). A complete CLI firmware build was blocked by the local esptool DLL extraction permission error. The IDE automation attempt was denied approval, so no updated firmware was uploaded by the assistant. An Arduino IDE Verify/Upload result and a physical bench result are still needed.
+The complete [bench guide](sensor-bench.md) explains what each status means and the required test order. Source syntax passed for both modes with real core/library headers. Full CLI firmware generation remains blocked by local esptool DLL extraction; an Arduino IDE Verify/Upload and physical result are still needed.

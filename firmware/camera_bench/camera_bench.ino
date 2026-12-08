@@ -1,9 +1,10 @@
 /*
- * ESP32 Robot Car - AprilTag Camera Bench
+ * ESP32 Robot Car - Camera and Navigation Bench
  *
  * HuskyLens K210: I2C SDA -> GPIO21, SCL -> GPIO22.
- * Positional servo: signal -> GPIO4, separate supply, shared ground.
- * Target: learned AprilTag ID 1, horizontal centering only.
+ * Positional servo: signal -> GPIO27, separate supply, shared ground.
+ * Default: learned Object Recognition ID 1 with GPS, DS3231 and BNO085 diagnostics.
+ * Set ENABLE_PERSON_GEOLOCATION to 0 for the earlier AprilTag-only bench.
  *
  * The servo model and pulse-to-angle mapping are still unknown. The working
  * pulse window comes from the earlier narrow bench settings, not a datasheet.
@@ -23,10 +24,12 @@
 
 #include "camera_geometry.h"
 #include "stable_target_gate.h"
+#include "person_navigation_config.h"
 
-// Keep 0 for the existing AprilTag bench. Set 1 only after wiring/calibration in docs/navigation-wiring.md.
+// Combined sensor bench: 1 selects learned Object Recognition ID 1 and live sensor diagnostics.
+// Calibration gates stay closed until measured. Set 0 for the earlier AprilTag-only test.
 #ifndef ENABLE_PERSON_GEOLOCATION
-#define ENABLE_PERSON_GEOLOCATION 0
+#define ENABLE_PERSON_GEOLOCATION 1
 #endif
 #if ENABLE_PERSON_GEOLOCATION
 #include "person_navigation.h"
@@ -36,7 +39,7 @@ PersonNavigation personNavigation;
 HUSKYLENS huskylens;
 
 // Servo output: 50 Hz PWM, with a 20,000 us period.
-constexpr int servoPin = 4;
+constexpr int servoPin = personnavconfig::SERVO_PIN;
 constexpr int pwmChannel = 0;  // Used by Arduino-ESP32 2.x.
 constexpr int pwmBits = 14;
 
@@ -81,6 +84,9 @@ bool targetSeenBefore = false;  // Cleared only by an explicit search command or
 bool trackingActive = false;
 bool targetVisible = false;
 bool cameraResponsive = false;
+bool cameraReady = false;
+bool manualServoHold = false;
+uint32_t lastCameraProbeAt = 0;
 bool sizeFilterReady = false;
 camera::Box targetBox;
 float filteredCenterX = imageCenterX;
@@ -101,6 +107,7 @@ constexpr uint32_t targetConfirmationMs = 2000;
 StableTargetGate targetReportGate(targetConfirmationMs, 250);
 #if ENABLE_PERSON_GEOLOCATION
 uint32_t targetReportSequence = 0;
+uint32_t lastSensorLogAt = 0;
 #endif
 #if ENABLE_PERSON_GEOLOCATION
 uint32_t lastServoChangeAt = 0;
@@ -146,9 +153,13 @@ void sweep(uint32_t now) {
 void printHelp() {
   Serial.println("Commands: c <cm> = calibrate current target at a measured distance;");
   Serial.println("          r = clear distance calibration; s = restart search; ? = help.");
-  Serial.println("After first acquisition, target loss holds position until it is visible again.");
+  Serial.println("          p <us> = manual hold (1300..1700); a = resume automatic mode.");
+#if ENABLE_PERSON_GEOLOCATION
+  Serial.println("          t = explicitly set DS3231 from fresh GPS UTC; d = sensor status.");
+#endif
+  Serial.println("After acquisition, target loss holds position until the target is visible again.");
   Serial.println("Tracking uses 3 us command steps at a nominal 40 ms interval.");
-  Serial.println("Target position reports need 2 s continuous detection and a valid calibrated fix.");
+  Serial.println("Target reports need 2 s continuous detection and a valid calibrated position.");
 }
 
 void calibrateRange(float distanceCm, uint32_t now) {
@@ -158,15 +169,16 @@ void calibrateRange(float distanceCm, uint32_t now) {
   }
 #if ENABLE_PERSON_GEOLOCATION
   if (!cameraResponsive || !targetVisible || now - lastSeenAt > calibrationMaxAgeMs ||
-      stableCalibrationFrames < calibrationMinFrames) {
-    Serial.println("Width calibration needs a fresh, centered target for 5 updates.");
+      stableCalibrationFrames < calibrationMinFrames ||
+      millis() - lastServoChangeAt < personnavconfig::SERVO_SETTLE_MS) {
+    Serial.println("Width calibration needs 5 fresh centered updates and 300 ms servo settling.");
     return;
   }
   personNavigation.calibrateWidth(distanceCm, now);
 #else
   if (!cameraResponsive || !targetVisible || !sizeFilterReady ||
       now - lastSeenAt > calibrationMaxAgeMs || stableCalibrationFrames < calibrationMinFrames) {
-    Serial.println("Calibration needs a fresh, fully visible, centered target for 5 updates.");
+    Serial.println("Calibration needs 5 fresh, fully visible, centered updates.");
     return;
   }
   calibratedDistanceCm = distanceCm;
@@ -200,6 +212,7 @@ void handleSerialLine(uint32_t now) {
     Serial.println("Distance calibration cleared.");
     return;
   } else if (serialLength == 1 && serialLine[0] == 's') {
+    manualServoHold = false;
     targetReportGate.reset();
     targetLocked = false;
     targetSeenBefore = false;
@@ -210,11 +223,40 @@ void handleSerialLine(uint32_t now) {
     sweepPaused = false;
     Serial.println("Search restarted by command; scanning from the current position.");
     return;
+  } else if (serialLine[0] == 'p' && (serialLine[1] == ' ' || serialLine[1] == '\t')) {
+    char* end = nullptr;
+    const long requested = strtol(serialLine + 1, &end, 10);
+    while (*end == ' ' || *end == '\t') {
+      ++end;
+    }
+    if (*end != '\0' || requested < minPulseUs || requested > maxPulseUs) {
+      Serial.println("Manual pulse refused: use p 1300 through p 1700.");
+      return;
+    }
+    manualServoHold = true;
+    trackingActive = false;
+    stableCalibrationFrames = 0;
+    setServoPulse(static_cast<int>(requested));
+    Serial.printf("Manual hold: %d us. Send a to resume automatic centering.\n", pulseUs);
+    return;
+  } else if (serialLength == 1 && serialLine[0] == 'a') {
+    manualServoHold = false;
+    trackingActive = false;
+    Serial.println("Automatic mode resumed; an acquired target holds through detection loss.");
+    return;
+#if ENABLE_PERSON_GEOLOCATION
+  } else if (serialLength == 1 && serialLine[0] == 't') {
+    personNavigation.syncClockFromGPS();
+    return;
+  } else if (serialLength == 1 && serialLine[0] == 'd') {
+    personNavigation.printSensors(now);
+    return;
+#endif
   } else if (serialLength == 1 && serialLine[0] == '?') {
     printHelp();
     return;
   }
-  Serial.println("Unknown command. Use c <cm>, r, s, or ? and send a newline.");
+  Serial.println("Unknown command. Send ? with a newline for help.");
 }
 
 void readSerialCommands(uint32_t now) {
@@ -313,7 +355,7 @@ void followTarget(const camera::Box& selected, uint32_t now) {
   }
 #endif
 
-  trackingActive =
+  trackingActive = !manualServoHold &&
       camera::shouldCorrect(errorPx, trackingActive, deadbandPx, resumeDeadbandPx);
   const int nextPulse = trackingActive
                             ? camera::trackingPulse(pulseUs, errorPx, deadbandPx, followDirection,
@@ -351,14 +393,18 @@ void logStatus(uint32_t now) {
   }
   lastLogAt = now;
   if (!targetVisible) {
-    Serial.printf("state=%s servo=%d us\n", targetSeenBefore ? "HOLD" : "SEARCH", pulseUs);
+    const char* state = manualServoHold ? "MANUAL_HOLD" :
+                            (targetSeenBefore ? "HOLD" : "SEARCH");
+    Serial.printf("state=%s servo=%d us\n", state, pulseUs);
     return;
   }
   const float errorPx = filteredCenterX - imageCenterX;
   const bool centered = errorPx >= -deadbandPx && errorPx <= deadbandPx;
   Serial.printf("state=%s id=%d box=(%.1f,%.1f,%d,%d) area=%d px2 cx=%.1f error=%+.1f px "
                 "servo=%d us",
-                centered ? "CENTERED" : (trackingActive ? "TRACKING" : "HOLD"), targetBox.id, camera::left(targetBox),
+                manualServoHold ? "MANUAL_HOLD" :
+                    (centered ? "CENTERED" : (trackingActive ? "TRACKING" : "HOLD")),
+                targetBox.id, camera::left(targetBox),
                 camera::top(targetBox), targetBox.width, targetBox.height, camera::area(targetBox),
                 filteredCenterX, errorPx, pulseUs);
   Serial.printf(" confirmed_ms=%lu report=%s",
@@ -385,6 +431,25 @@ void logStatus(uint32_t now) {
 #endif
 }
 
+bool initializeCamera(uint32_t now) {
+  lastCameraProbeAt = now;
+  cameraReady = false;
+  cameraResponsive = false;
+  if (!huskylens.begin(Wire)) {
+    Serial.println("HuskyLens unavailable; holding servo, retrying in 1 s. Sensor logs continue.");
+    return false;
+  }
+#if ENABLE_PERSON_GEOLOCATION
+  const protocolAlgorithm algorithm = ALGORITHM_OBJECT_RECOGNITION;
+#else
+  const protocolAlgorithm algorithm = ALGORITHM_TAG_RECOGNITION;
+#endif
+  cameraReady = huskylens.writeAlgorithm(algorithm);
+  Serial.println(cameraReady ? "HuskyLens ready; waiting for learned ID 1."
+                             : "HuskyLens algorithm selection failed; retrying in 1 s.");
+  return cameraReady;
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -405,31 +470,17 @@ void setup() {
   }
 
   setServoPulse(centerPulseUs);
-  Wire.begin(21, 22);
-
-  while (!huskylens.begin(Wire)) {
-    Serial.println("HuskyLens not found. Check I2C mode, wiring, and power.");
-    delay(1000);
-  }
-
-#if ENABLE_PERSON_GEOLOCATION
-  const protocolAlgorithm algorithm = ALGORITHM_OBJECT_RECOGNITION;
-#else
-  const protocolAlgorithm algorithm = ALGORITHM_TAG_RECOGNITION;
-#endif
-  if (!huskylens.writeAlgorithm(algorithm)) {
-    Serial.println("Failed to select target recognition mode.");
-    while (true) {
-      delay(1000);
-    }
-  }
-
+  Wire.begin(personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
+  Wire.setTimeOut(50);
+  Serial.printf("Bench pins: servo=%d, I2C SDA=%d SCL=%d.\n",
+                servoPin, personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.begin();
-  Serial.println("Ready. Show the person learned as ID 1 in Object Recognition mode.");
+  Serial.println("Combined bench: Object Recognition, learned ID 1; sensor logs every 1 s.");
 #else
-  Serial.println("Ready. Show the learned AprilTag with ID 1.");
+  Serial.println("Camera-only bench: learned AprilTag ID 1.");
 #endif
+  initializeCamera(millis());
   printHelp();
 }
 
@@ -437,8 +488,18 @@ void loop() {
   const uint32_t now = millis();
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.poll(now);
+  if (now - lastSensorLogAt >= 1000) {
+    lastSensorLogAt = now;
+    personNavigation.printSensors(now);
+  }
 #endif
   readSerialCommands(now);
+  if (!cameraReady) {
+    if (now - lastCameraProbeAt >= 1000) {
+      initializeCamera(now);
+    }
+    return;
+  }
   if (now - lastStepAt < stepIntervalMs) {
     return;
   }
@@ -449,6 +510,8 @@ void loop() {
   if (!huskylens.requestBlocks(tagId)) {
     targetReportGate.missing();
     cameraResponsive = false;
+    cameraReady = false;
+    lastCameraProbeAt = millis();
     trackingActive = false;
     stableCalibrationFrames = 0;
     if (now - lastLogAt >= 1000) {
@@ -476,7 +539,7 @@ void loop() {
     stableCalibrationFrames = 0;
     // Scan only before the first acquisition (or after an explicit 's' command).
     // A missing target must never trigger motion after it has already been found.
-    if (!targetSeenBefore) {
+    if (!targetSeenBefore && !manualServoHold) {
       sweep(frameAt);
     }
   }

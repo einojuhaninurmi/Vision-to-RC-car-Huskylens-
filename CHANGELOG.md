@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-08 - Combined sensor bench and confirmed GPIO27 servo
+
+- Applied the user-confirmed servo signal GPIO27. GPS remains UART2 RX26 at 9600 baud with TX disabled; GPS RXD must stay disconnected so it cannot share PWM GPIO27. Added a compile-time guard against a UART/servo pin collision.
+- Enabled the combined learned Object Recognition ID-1 mode by default, retaining mode 0 for the earlier AprilTag-only test. Existing 3 us tracking, 2 us scan, 1300-1700 us window and hold-after-acquisition behavior remain.
+- Added independent one-second GPS NMEA/fix/position/UTC diagnostics, BNO085 sample/accuracy/raw-yaw diagnostics, and DS3231 presence/time/power-loss status. Low-accuracy IMU samples can be inspected without being accepted for navigation.
+- Added explicit `t` to set the DS3231 from fresh GPS UTC with readback, `d` for immediate status, `p <us>` for bounded manual servo hold and `a` to resume automatic mode. No startup clock overwrite or fabricated coordinates are used.
+- Replaced blocking HuskyLens startup failure with a held-servo, one-second retry so other sensor diagnostics can continue. No LoRa, inter-board or drive-motor outputs were added.
+- Updated wiring for the confirmed Adafruit STEMMA QT BNO085 and agreed RTC-on-shield/HuskyLens-direct layout. RTC board identity and the Aalto shield's SDA21/SCL22 routing remain to be verified.
+- Validation: both source modes passed with actual Arduino-ESP32 4.0.0 and HUSKYLENS/BNO08x/TinyGPSPlus/RTClib headers; existing 82 C++11 mathematical assertions and eight C++14 target-gate scenarios passed. Full CLI firmware generation still fails at esptool VCRUNTIME140.dll extraction. Upload, sensor operation, servo motion and coordinate accuracy remain unverified for this revision.
+
 ## 2026-12-08 - Two-second target reports and MGRS operator notification
 
 - Added a non-blocking confirmation gate requiring 2000 ms of continuous selected-target observations, with reset on missing/failed observations and stale gaps. An already reported track remains latched until new acquisition or explicit reset.

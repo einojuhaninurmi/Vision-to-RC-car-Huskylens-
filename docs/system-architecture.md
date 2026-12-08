@@ -2,7 +2,7 @@
 
 ## Current firmware
 
-The active sketch is `firmware/camera_bench/camera_bench.ino`. It owns the camera servo and HuskyLens. Optional BNO085/GPS geolocation is behind `ENABLE_PERSON_GEOLOCATION`; RTC wiring is documented, but RTC acquisition has not been integrated into that sketch. There is **no L298N drive-motor control, PS4 input, or LoRa messaging in the current camera firmware**.
+The active sketch is `firmware/camera_bench/camera_bench.ino`. It owns the camera servo and HuskyLens. BNO085/GPS geolocation and DS3231 diagnostics are enabled by default with `ENABLE_PERSON_GEOLOCATION = 1`; selecting 0 retains the earlier AprilTag-only mode. Sensor bench instructions are in [sensor-bench.md](sensor-bench.md). There is **no L298N drive-motor control, PS4 input, or LoRa messaging in the current camera firmware**.
 
 The camera/navigation assembly can remain on a dedicated ESP32 on the car. Separating it does not require adding drive-motor outputs to that sketch.
 
@@ -23,7 +23,7 @@ This is a proposed topology, not a radio link that has already been implemented 
 
 | Controller | Owns | Firmware status |
 | --- | --- | --- |
-| Vision/navigation ESP32, on car | HuskyLens, camera pan servo, BNO085 chassis heading, GT-U7 GPS; RTC belongs to this assembly | Camera bench and optional geolocation source exist; sensor integration/calibration remains to be verified; RTC reading is not yet integrated |
+| Vision/navigation ESP32, on car | HuskyLens, camera pan servo, BNO085 chassis heading, GT-U7 GPS; RTC belongs to this assembly | Camera bench and optional geolocation source exist; sensor integration/calibration remains to be verified; RTC status/time reading is implemented |
 | Drive ESP32, on car | LoRa reception, authoritative drive-command validation, L298N outputs and motor stop behavior | Separate firmware still to be implemented |
 | Remote ESP32, with operator | Bluepad32/PS4 input, LoRa transmission and returned telemetry | Separate firmware still to be implemented |
 
@@ -35,7 +35,7 @@ Keep the existing vision-board GPS assignment and the previously tested Grove ra
 
 | Connection | Proposed pins | Status |
 | --- | --- | --- |
-| Vision ESP32 GPS UART2 | RX26 / TX27, 9600 baud | Already configured in optional navigation code |
+| Vision ESP32 GPS UART2 | RX26 / TX disabled, 9600 baud | Already configured in optional navigation code |
 | Vision ESP32 local UART1 | RX16 / TX17 | Proposed; no inter-board UART code added yet |
 | Drive ESP32 local UART2 | RX26 / TX27 | Proposed; no drive code added yet |
 | Drive ESP32 Grove UART1 | RX16 / TX17 | Reuses the historical single-module test assignment |
@@ -47,7 +47,7 @@ For the proposed local cable:
 - Vision GPIO16 (RX) receives from drive GPIO27 (TX).
 - Connect the board grounds and use 3.3 V UART logic.
 
-GPIO26/27 on the vision board still belongs to GPS. Identical GPIO numbers on different ESP32 boards are separate electrical pins. Do not connect the proposed local UART to the vision GPS pins. Agree on and test a local UART baud rate in both future firmwares; none is silently configured by this document.
+On the vision board, GPIO26 belongs to GPS RX and GPIO27 belongs to servo PWM. Leave GPS RXD disconnected. Identical GPIO numbers on different ESP32 boards are separate electrical pins. Do not connect the proposed local UART to the vision GPS pins. Agree on and test a local UART baud rate in both future firmwares; none is silently configured by this document.
 
 Seeed documents the Grove radio's UART interface and a two-radio point-to-point example in the [Grove LoRa guide](https://wiki.seeedstudio.com/Grove_LoRa_Radio/). That confirms the intended interface, not success of this project's radio test. Only a response from one module has been observed here.
 

@@ -3,6 +3,13 @@
 
 namespace personnavconfig {
 
+// User-confirmed bench wiring. GPIO27 belongs only to the servo.
+constexpr int SERVO_PIN = 27;
+constexpr int I2C_SDA = 21;
+constexpr int I2C_SCL = 22;
+constexpr int RTC_ADDRESS = 0x68;
+constexpr bool RTC_TIME_IS_UTC = false;  // True only if the stored clock was set to UTC.
+
 // Starting assumptions from the requested model, NOT measured calibration values.
 constexpr float REAL_HUMAN_WIDTH = 0.45f;  // Meters; the full person box may not match shoulders.
 constexpr float FOCAL_LENGTH_PX = 250.0f;
@@ -10,11 +17,13 @@ constexpr float HORIZONTAL_FOV_DEG = 60.0f;
 constexpr bool USE_LINEAR_FOV_APPROXIMATION = true;  // Requested formula; false uses atan(dx/fx).
 constexpr bool CAMERA_METRIC_CALIBRATED = false;
 
-// Proposed GT-U7 UART2 assignment; the older GPS sketch used GPIO16/17, now reserved for LoRa.
+// Receive-only GT-U7 UART2. Leave GPS RXD disconnected; GPIO27 is servo PWM.
 constexpr int GPS_RX = 26;  // ESP32 RX <- GT-U7 TXD (3.3 V logic).
-constexpr int GPS_TX = 27;  // Optional ESP32 TX -> GT-U7 RXD.
+constexpr int GPS_TX = -1;  // No UART TX pin on this receive-only bench.
 constexpr unsigned long GPS_BAUD = 9600;
 constexpr unsigned long GPS_MAX_AGE_MS = 2000;
+static_assert(GPS_RX != SERVO_PIN && (GPS_TX < 0 || GPS_TX != SERVO_PIN),
+              "GPS UART and servo PWM must not share a GPIO.");
 
 // SPI avoids the BNO08x I2C incompatibility documented for ESP32.
 constexpr int BNO_SCK = 18;

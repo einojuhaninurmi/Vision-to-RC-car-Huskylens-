@@ -1,10 +1,10 @@
-# AprilTag camera bench
+# AprilTag-only camera bench (mode 0)
 
-This is the default camera mode. The optional person-navigation mode and proposed sensor wiring are documented separately in [navigation-wiring.md](navigation-wiring.md); it is disabled by default.
+The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes now use the user-confirmed servo GPIO27 and support manual hold commands. The table below records the originally inspected source, not the current combined configuration.
 
-The new [target-report gate](target-reports.md) measures continuous observations without pausing camera processing. Position reports require at least two seconds and a valid current navigation estimate. Default camera mode only displays confirmation status; no LoRa transport has been added.
+The new [target-report gate](target-reports.md) measures continuous observations without pausing camera processing. Position reports require at least two seconds and a valid current navigation estimate. AprilTag-only mode only displays confirmation status; no LoRa transport has been added.
 
-| Setting | Actual source value | Meaning |
+| Setting | Original inspected source value | Meaning |
 | --- | --- | --- |
 | `servoPin` | `4` | PWM signal pin |
 | `pwmChannel` | `0` | LEDC channel for the 2.x branch |
@@ -41,7 +41,7 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 ## Current behavior
 
 1. On startup, initialize 50 Hz PWM and command `1500 us`.
-2. Start I2C on GPIO21/GPIO22, connect to HuskyLens, and select Tag Recognition.
+2. Start I2C on GPIO21/GPIO22, connect to HuskyLens, and select Tag Recognition in mode 0. Camera connection failures now hold the servo and retry once per second; mode 1 continues independent sensor diagnostics.
 3. Attempt a camera update every `40 ms` or later if a request takes longer.
 4. Before the first tag sighting, search immediately in `2 us` increments. Pause for `1000 ms` at each configured endpoint and reverse.
 5. Read every returned block for learned ID 1. Reject invalid coordinates and boxes smaller than 6 pixels. When acquiring a target, choose the largest eligible box.
@@ -51,6 +51,8 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 9. After the first acquisition, a missing or rejected block holds the last servo command indefinitely. After `5000 ms`, release only the stale spatial association gate so a returning learned ID 1 can be selected elsewhere in the image. Never restart scanning from this timeout. Search is allowed only before the first acquisition, after a board reset, or after an explicit `s` command.
 10. If an I2C request fails, return without updating motion. PWM holds the previous command, distance is not reported, and calibration is refused. Repeated failures keep holding rather than triggering search.
 11. Report the raw box's left/top/width/height in pixels, area in square pixels, filtered center, centering error, servo command, and available range information every 500 ms. Missing-target `HOLD` and `SEARCH` messages contain no stale range. A visible box in the 15-22 px hysteresis zone can report `HOLD` with fresh geometry and range.
+
+Manual `p <us>` commands hold a pulse within 1300-1700 us until `a` resumes automatic mode. `s` clears manual hold and explicitly restarts scanning. These commands do not change the servo model or full-range calibration.
 
 ### Tracking parameters
 

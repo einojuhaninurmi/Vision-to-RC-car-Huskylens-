@@ -1,0 +1,116 @@
+# Combined camera and sensor bench
+
+## Purpose and current state
+
+Test HuskyLens tracking, the camera servo, GT-U7 GPS reception, DS3231 time and BNO085 orientation on **one camera/navigation ESP32**. No LoRa, Bluetooth or drive-motor firmware is needed for this milestone.
+
+The active sketch is `firmware/camera_bench/camera_bench.ino`. It now defaults to `ENABLE_PERSON_GEOLOCATION = 1`: **Object Recognition, learned ID 1**, width-based range and independent sensor diagnostics. The earlier AprilTag mode remains available with the flag set to 0.
+
+The user confirmed **servo signal GPIO27** and no other changes to the previously discussed sensor pins. GPIO27 is therefore no longer a GPS TX pin. Hardware operation and measurement accuracy still require a physical test.
+
+## Wiring
+
+Use GPIO labels, not physical header row numbers. Make connections with power off.
+
+| Device | Device pin | Camera ESP32 connection |
+| --- | --- | --- |
+| HuskyLens | T / SDA | GPIO21 |
+| HuskyLens | R / SCL | GPIO22 |
+| HuskyLens | - / GND | Common GND |
+| HuskyLens | + / VCC | Regulated 5 V |
+| 270-degree servo | SIG | **GPIO27** |
+| Servo | Power + | Separate model-rated servo supply |
+| Servo | GND | Servo supply negative and common ESP32 GND |
+| GT-U7 GPS | TXD | **GPIO26**, UART2 RX, 9600 baud |
+| GT-U7 GPS | RXD | **Leave disconnected** |
+| GT-U7 GPS | VCC | Regulated 5 V for the documented carrier |
+| GT-U7 GPS | GND | Common GND |
+| Adafruit BNO085 | VIN | 3V3 |
+| Adafruit BNO085 | GND | Common GND |
+| Adafruit BNO085 | SCL / SCK | GPIO18 |
+| Adafruit BNO085 | SDA / MISO | GPIO19 |
+| Adafruit BNO085 | DI / MOSI | GPIO23 |
+| Adafruit BNO085 | CS | GPIO13 |
+| Adafruit BNO085 | INT | GPIO32 |
+| Adafruit BNO085 | RST | GPIO33 |
+| Adafruit BNO085 | P0 and P1 | Both to 3V3 for SPI |
+| Adafruit BNO085 | 3Vo, BT, STEMMA QT connectors | Leave disconnected |
+| Seeed DS3231 Pi RTC | Supply | Shield I2C 3V3 |
+| DS3231 Pi RTC | GND | Shield I2C GND |
+| DS3231 Pi RTC | SDA | Shield I2C SDA |
+| DS3231 Pi RTC | SCL | Shield I2C SCL |
+
+The **Aalto Grove Base Shield for ESP32 v1.1** must route its I2C SDA to GPIO21 and SCL to GPIO22. Its exact schematic has not been verified here: check these connections before relying on the port. The RTC and HuskyLens share the same I2C bus, with separate supply voltages. The RTC instructions above apply to the Seeed High Accuracy Pi RTC DS3231; the user's clock-board identity still needs confirmation. Its RX/TX header is Pi-header passthrough and is unused here.
+
+Keep I2C pull-ups/signals in the ESP32's 3.3 V domain. GPS VCC is not its UART logic voltage: verify TXD is 3.3 V compatible. Do not feed a module from both USB and an external rail without its schematic allowing that. Keep the servo off the ESP32 3V3 rail and retain common ground.
+
+The Adafruit BNO085 is mounted on the chassis. Its STEMMA QT connector is I2C; use the edge pins for this SPI configuration. SPI avoids the BNO08x I2C compatibility issue documented for ESP32. References: [Adafruit BNO085](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/pinouts), [compatibility](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/arduino), [RTC](https://wiki.seeedstudio.com/High_Accuracy_Pi_RTC-DS3231/), [HuskyLens](https://wiki.dfrobot.com/sen0305/), [GT-U7 carrier](https://www.laskakit.cz/en/goouuu-tech-gt-u7-gps-modul-ublox-stm32-s-eeprom--neo-6m-kompatibilni/).
+
+## Install and start
+
+1. Download the entire project and keep all **six** files in `firmware/camera_bench` together.
+2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit** in Arduino Library Manager.
+3. Open `camera_bench.ino`, choose ESP32 Dev Module and the actual USB port, then Verify and Upload.
+4. Open Serial Monitor at **115200 baud**, with **Newline** or **Both NL & CR**.
+5. Set HuskyLens communication to I2C. This build selects **Object Recognition**: teach the intended object/person as ID 1 in that algorithm. An AprilTag taught in Tag Recognition is not that training.
+6. Confirm the startup reports `servo=27`, GPS RX26/TX=-1 and BNO085 SPI status.
+
+The firmware starts GPS and RTC/IMU checks before connecting to HuskyLens. If HuskyLens is unavailable, the servo holds and the camera connection is retried once per second; independent sensor diagnostics continue. Missing BNO085 or RTC does not prevent camera/GPS observation. Reboot after fixing a BNO085/RTC startup failure.
+
+## Commands
+
+| Command | Action |
+| --- | --- |
+| `?` | Show help |
+| `d` | Print GPS, BNO085 and RTC status immediately |
+| `p 1500` | Hold the servo at 1500 us; disable automatic movement |
+| `p 1300`, `p 1700` | Hold another command within the existing narrow window |
+| `a` | Resume automatic mode |
+| `s` | Explicitly restart scanning |
+| `c 300` | Calibrate the width model at a measured 300 cm |
+| `r` | Clear distance calibration |
+| `t` | Explicitly set the DS3231 from fresh GPS UTC and verify readback |
+
+Manual pulse commands outside **1300-1700 us** are refused. This remains a working command window, not a verified full 270-degree range. Startup still commands 1500 us and then searches until first acquisition. Calibration values set through commands remain in RAM unless copied into the configuration.
+
+## Test in this order
+
+### 1. Sensor status without a camera target
+
+GPS, IMU and RTC lines appear every second, even without a detected target.
+
+- `GPS chars=...` should increase. Zero characters suggests GPS power/TXD/RX26/baud wiring needs checking.
+- `checksum_ok` should increase. Characters without valid NMEA checksums suggest the wrong baud rate, signal quality or incorrect input data.
+- `fix=NO_FIX` means reception is not yet a valid location; it does not by itself mean the UART is broken. Give the antenna a clear sky view. A fix is printed with `car_lat`, `car_lon`, satellites, HDOP and age.
+- `IMU ready=1 sample=FRESH` and changing `raw_yaw_deg` show orientation samples. Rotate the chassis separately from the camera. Low-accuracy samples remain visible for diagnosis, but are not accepted as a navigation heading.
+- `RTC status=RUNNING` prints the stored calendar time. Its seconds should advance. `TIME_NOT_SET` means the DS3231 oscillator-stop flag is set; it needs setting. `MISSING` means initialization/presence failed.
+
+GPS date/time is UTC. The RTC's existing timezone is initially `UNSPECIFIED`; the program does not assume an old local-time value is UTC. After a fresh GPS fix/date/time is available, send `t` if you want to set the clock to UTC. This is a seconds-level bench sync, not PPS synchronization. Set `RTC_TIME_IS_UTC` true only if the stored RTC is known to use UTC and you want that label to persist after reboot. RTC time is diagnostic and is not required for coordinate projection.
+
+### 2. Tracking and range
+
+Show learned ID 1. Check that the selected box center moves toward x=160. Tracking commands change by **3 us per valid update**, nominally every 40 ms; this is not 3 degrees or a calibrated mechanical speed. Stop inside +/-15 px; resume beyond +/-22 px. After first acquisition, loss holds the last command indefinitely. Only reset or `s` starts another search.
+
+The status contains box width/height, filtered center, pixel error, servo pulse, smoothed width, estimated range and navigation gate. Spatial box matching reduces switches between detections but cannot prove the identity of two overlapping/crossing people of the same learned class. Person mode uses **width only**, averaged over five observations. Left/right clipping invalidates width.
+
+At a measured 3.0 m, wait for a stable, centered, horizontally unclipped target and at least 300 ms without a servo command change, then send `c 300`. Check the reported range at another measured distance. The default 0.45 m width is an assumed person-box reference, not a measurement of every person's shoulders.
+
+### 3. Camera yaw and chassis heading
+
+Use manual hold commands to measure camera yaw relative to the chassis at two pulse values within 1300-1700 us. Right/clockwise is positive and straight ahead is zero. Enter measured pulse/yaw pairs and set `SERVO_YAW_CALIBRATED` in `person_navigation_config.h`.
+
+Next determine `HEADING_SIGN`, mounting offset and true-north correction with the IMU mounted on the chassis. Raw IMU yaw is not automatically a compass bearing. Set `TRUE_NORTH_HEADING_CALIBRATED` only after that measurement. Send `a` to return to automatic centering.
+
+### 4. Target coordinate estimates
+
+`car_lat/car_lon` is the GPS antenna's measured position. `TARGET_CONFIRMED` contains the **estimated target position**, calculated from that position, calibrated heading, calibrated camera yaw and width-based range.
+
+Target reports remain unavailable until the camera width, servo yaw and true-north heading are calibrated, GPS and heading are fresh, the target is centered, the servo command has settled for 300 ms, and the same tracked detection has lasted at least two seconds. One report is emitted per tracked acquisition. The displayed `nav_status` identifies the next missing requirement.
+
+Do not enable calibration flags just to obtain numbers: the defaults are deliberately not a physical angle or true heading. Six coordinate decimals are formatting, not accuracy. The width model, magnetic environment and GPS error limit the estimate. See [navigation-wiring.md](navigation-wiring.md) and [target-reports.md](target-reports.md).
+
+## Validation
+
+Source syntax passed against the installed **Arduino-ESP32 4.0.0**, real HUSKYLENS/BNO08x/TinyGPSPlus/RTClib headers and the LEDC pin API branch, for combined mode and the retained camera-only mode. Existing 82 C++11 mathematical assertions and eight C++14 target-gate scenarios passed.
+
+A full CLI build was attempted and failed in esptool while extracting VCRUNTIME140.dll, before firmware generation. No successful full link, upload, live sensor reading, servo motion or coordinate accuracy is claimed for this revision.

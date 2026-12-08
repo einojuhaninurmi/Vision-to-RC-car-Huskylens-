@@ -4,17 +4,17 @@
 
 - Controller: ESP32-WROOM DevKit.
 - Camera: HuskyLens K210; retain SDA GPIO21 and SCL GPIO22.
-- Camera servo: the existing **270-degree positional servo**, signal GPIO4, separately powered with a shared ground. Its actual model and angle calibration remain unknown.
-- IMU: BNO085 9-DoF mounted on the **car chassis**, not on the moving camera. Exact breakout manufacturer is still unconfirmed.
+- Camera servo: the existing **270-degree positional servo**, signal GPIO27, separately powered with a shared ground. Its actual model and angle calibration remain unknown.
+- IMU: BNO085 9-DoF mounted on the **car chassis**, not on the moving camera. User confirmed the **Adafruit 9-DoF Orientation IMU Fusion Breakout BNO085 with STEMMA QT**.
 - GPS: user-identified **Goouuu Tech GT-U7**.
 - Clock: user-described High Accuracy Pi RTC. The existing `MGRS_kello.ino` uses `RTC_DS3231`; verify that the physical board is the Seeed DS3231 version before using its power/pin assumptions below.
-- The existing `Koordinaatti_MGRS.ino` initializes GPS UART2 at **9600 baud, RX16/TX17** and prints `lat,lon` at 115200 baud. This plan moves GPS to **RX26/TX27** to keep GPIO16/17 available for the intended LoRa UART1 connection. The reference sketches were read and left unchanged.
+- The existing `Koordinaatti_MGRS.ino` initializes GPS UART2 at **9600 baud, RX16/TX17** and prints `lat,lon` at 115200 baud. This plan moves GPS to **RX26 with TX disabled** to keep GPIO16/17 available for the intended LoRa UART1 connection. The reference sketches were read and left unchanged.
 
-The default camera build remains the AprilTag bench with hold-after-acquisition. Person geolocation is an optional mode, disabled until wiring and calibration are ready. The projection produces **estimated** coordinates, not ground-truth person positions.
+The active default is now the combined Object Recognition ID-1 sensor bench, with hold-after-acquisition and independent GPS/IMU/RTC diagnostics. See [sensor-bench.md](sensor-bench.md) for the test procedure. Set `ENABLE_PERSON_GEOLOCATION = 0` only for the earlier AprilTag-only mode. Calibration flags remain false until measured. The projection produces **estimated** coordinates, not ground-truth person positions.
 
 ## Controller separation
 
-This wiring guide belongs to the **dedicated camera/navigation ESP32**, not the drive-motor controller. The camera firmware has no L298N outputs. The proposed split and the original PS4 remote imply three ESP32 boards; the radio/UART alternatives are described in [system-architecture.md](system-architecture.md). GPS remains on this board's UART2 GPIO26/27. GPIO16/17 is reserved for its future local drive-board UART or its own radio, depending on the selected topology.
+This wiring guide belongs to the **dedicated camera/navigation ESP32**, not the drive-motor controller. The camera firmware has no L298N outputs. The proposed split and the original PS4 remote imply three ESP32 boards; the radio/UART alternatives are described in [system-architecture.md](system-architecture.md). GPS remains on this board's UART2 RX GPIO26, with TX disabled. Servo PWM now owns GPIO27. GPIO16/17 is reserved for its future local drive-board UART or its own radio, depending on the selected topology.
 
 ## Proposed signal wiring
 
@@ -24,17 +24,17 @@ All GPIO numbers below refer to ESP32 labels, not physical header row numbers. [
 | --- | --- | --- |
 | HuskyLens SDA | GPIO21 | Existing I2C bus |
 | HuskyLens SCL | GPIO22 | Existing I2C bus |
-| Servo signal | GPIO4 | Existing PWM; keep the narrow pulse window |
+| Servo signal | GPIO27 | User-confirmed PWM pin; keep the narrow pulse window |
 | GT-U7 TXD | GPIO26 / UART2 RX | Receive GPS NMEA data |
-| GT-U7 RXD | GPIO27 / UART2 TX | Optional for future configuration; may remain disconnected for receive-only operation |
+| GT-U7 RXD | Disconnected | UART2 TX is disabled; GPIO27 belongs only to the servo |
 | BNO085 SCK / SCL | GPIO18 | SPI clock |
 | BNO085 MISO / SDA | GPIO19 | Data from sensor to ESP32 |
 | BNO085 MOSI / DI | GPIO23 | Data from ESP32 to sensor |
 | BNO085 CS | GPIO13 | Dedicated chip select |
 | BNO085 INT | GPIO32 | Data-ready input; connect it |
 | BNO085 RST | GPIO33 | Reset output; connect it |
-| DS3231 RTC SDA | GPIO21 | Same I2C bus as HuskyLens |
-| DS3231 RTC SCL | GPIO22 | Same I2C bus as HuskyLens |
+| DS3231 RTC SDA | Shield I2C SDA | Same bus as HuskyLens; verify shield routes it to GPIO21 |
+| DS3231 RTC SCL | Shield I2C SCL | Same bus as HuskyLens; verify shield routes it to GPIO22 |
 | Grounds | Common GND | ESP32, sensors, GPS, RTC and servo supply |
 | Reserved UART1 RX / TX | GPIO16 / GPIO17 | Proposed vision-to-drive UART, or vision LoRa if that topology is selected; neither is implemented |
 
@@ -52,11 +52,10 @@ flowchart LR
   SERVO["270-degree camera servo"]
   POWER["Separate servo supply"]
   ESP <-->|"I2C: SDA21, SCL22"| HUSKY
-  ESP <-->|"I2C: SDA21, SCL22"| RTC
+  ESP <-->|"Shield I2C: verify SDA21, SCL22"| RTC
   ESP <-->|"SPI: SCK18, MISO19, MOSI23; CS13, INT32, RST33"| BNO
   GPS -->|"TXD to RX26, 9600 baud"| ESP
-  ESP -.->|"TX27 to RXD, optional"| GPS
-  ESP -->|"PWM GPIO4"| SERVO
+  ESP -->|"PWM GPIO27"| SERVO
   POWER -->|"Model-rated supply"| SERVO
 ```
 
@@ -69,7 +68,7 @@ flowchart LR
 5. If the RTC is the **Seeed High Accuracy Pi RTC DS3231**, its specified operating supply is **3.3 V** and its I2C address is **0x68**. Its RX/TX breakout is only Raspberry Pi header passthrough, not a GPS receiver interface implemented by the clock. [Seeed RTC documentation](https://wiki.seeedstudio.com/High_Accuracy_Pi_RTC-DS3231/).
 6. Keep the ESP32-side I2C pull-ups in the 3.3 V domain. Reuse the working HuskyLens power arrangement and check any module's pull-up rail before sharing the bus. A powered Raspberry Pi and an ESP32 should not both independently drive this I2C bus as masters in this plan; connect the RTC as an ESP32 peripheral.
 
-The exact BNO085 breakout and RTC board variant still need visual/model confirmation. These conditions are part of the wiring specification, not a claim that every board carrying the same chip has identical power circuitry.
+The BNO085 breakout is now user-confirmed Adafruit. The RTC board variant and Aalto shield I2C routing still need confirmation. These conditions are part of the wiring specification, not a claim that every board carrying the same chip has identical power circuitry.
 
 ## Bring-up order
 
@@ -82,9 +81,9 @@ The exact BNO085 breakout and RTC board variant still need visual/model confirma
 
    Verify NMEA reception and a valid fix with a clear sky view. Serial Monitor stays at 115200 baud. The GPS UART speed and USB monitor speed are separate settings.
 3. Wire and test BNO085 SPI, including mode straps, INT, reset, and common ground. Mount it rigidly on the chassis and verify orientation changes when the car rotates, independent of servo movement.
-4. If the RTC model is confirmed, attach it to the shared I2C bus. This navigation mode uses fresh GPS fixes directly and does not require the RTC for coordinate projection; RTC logging can remain a separate task.
-5. Install the Arduino libraries used by the optional mode: **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, and **Adafruit Unified Sensor**.
-6. Download the entire `firmware/camera_bench` folder, set `ENABLE_PERSON_GEOLOCATION` to **1** in `camera_bench.ino`, and use Verify before uploading. This selects `ALGORITHM_OBJECT_RECOGNITION`, so teach the intended person category/target as learned ID 1 in that algorithm. An AprilTag learned in another algorithm is not the same training.
+4. If the RTC model is confirmed, attach it to the shield I2C port and verify its SDA21/SCL22 routing. DS3231 status/time is now printed every second. GPS fixes directly supply position; RTC time is not required for projection. Send `t` only when you want to set the RTC from fresh GPS UTC.
+5. Install the Arduino libraries used by the optional mode: **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**.
+6. Download the entire `firmware/camera_bench` folder, verify `ENABLE_PERSON_GEOLOCATION` is **1** (the new default) in `camera_bench.ino`, and use Verify before uploading. This selects `ALGORITHM_OBJECT_RECOGNITION`, so teach the intended person category/target as learned ID 1 in that algorithm. An AprilTag learned in another algorithm is not the same training.
 
 ## Calibration and coordinate validity
 
@@ -129,4 +128,4 @@ New target reports are shown as an MGRS operator message with estimated range, t
 
 ## Current validation
 
-The sensors are not yet wired into this camera setup, according to the user. Source checks and numerical regression checks are recorded in the changelog; no live navigation or coordinate-accuracy result is claimed. Verify the power assumptions for the exact BNO085/RTC boards before wiring.
+The user is preparing the combined sensor test with servo GPIO27 and no other changes to the discussed pins. Source syntax passed for both modes on Arduino-ESP32 4.0.0 and the existing mathematical/gate checks passed; no live navigation or coordinate-accuracy result is claimed. Full firmware generation remains blocked by esptool DLL extraction. Verify RTC identity, shield routing, power and physical behavior during the bench test.

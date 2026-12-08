@@ -2,9 +2,9 @@
 
 An ESP32 robot car project with planned DualShock 4 control over LoRa and a separate FPV video link.
 
-**Current milestone:** center a learned AprilTag (ID 1) using a HuskyLens K210 and a positional camera servo on the bench.
+**Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is now **GPIO27**; GPS receives on **GPIO26**, with GPS RXD left disconnected.
 
-The current version keeps one spatially consistent target, smooths its pixel center, and uses fixed **3 us tracking increments**. After the first acquisition it holds position through detection gaps, without automatically scanning again. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and a relative range estimate. Send `c 100` with a newline while the target is centered at a measured 100 cm to enable an approximate centimeter estimate. See [distance estimation](docs/distance-estimation.md).
+The current version keeps one spatially consistent target, smooths its pixel center, and uses fixed **3 us tracking increments**. After the first acquisition it holds position through detection gaps, without automatically scanning again. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
 
 ## Controller separation
 
@@ -12,15 +12,17 @@ The current camera/navigation firmware contains **no drive-motor, PS4 or LoRa co
 
 ## Start here
 
+The active sketch now defaults to the combined sensor bench: `ENABLE_PERSON_GEOLOCATION = 1`. It prints independent GPS/IMU/RTC status every second, including when no target is visible or HuskyLens is unavailable. Use `p 1500` for a manual servo hold, `a` to resume automatic motion, `d` for diagnostics, and `t` to explicitly set the DS3231 from fresh GPS UTC. It never silently overwrites the clock at startup. See [the complete test sequence](docs/sensor-bench.md).
+
 Confirmed target reports now require **two seconds of continuous tracking** and a current valid calibrated position. The [report specification](docs/target-reports.md) describes the one-report policy and receiver-side MGRS display. This is currently a USB serial preview; LoRa/inter-board transport is not yet implemented.
 
 Open [`firmware/camera_bench/camera_bench.ino`](firmware/camera_bench/camera_bench.ino) in Arduino IDE. This is the working sketch for further camera tests.
 
 Follow the [manual installation steps](docs/install-in-arduino.md) to keep all required source files together in Arduino IDE and upload to the attached board.
 
-## Optional person geolocation experiment
+## Calibrated person geolocation
 
-The requested width-based person range, BNO085 chassis heading, GT-U7 GPS input and calibrated 270-degree camera yaw are implemented behind **`ENABLE_PERSON_GEOLOCATION = 0`** in the sketch. Leave it at zero for the current AprilTag camera test. Before selecting `1`, follow the complete [navigation wiring and calibration guide](docs/navigation-wiring.md). That mode selects Object Recognition for learned ID 1 and uses width-only range; target coordinates remain suppressed until valid fixes and all required calibrations are available.
+Width-based person range, BNO085 chassis heading, GT-U7 input and DS3231 diagnostics are enabled by default with **`ENABLE_PERSON_GEOLOCATION = 1`**. Set it to `0` only for the earlier AprilTag-only mode. Follow the [navigation wiring and calibration guide](docs/navigation-wiring.md). Combined mode selects Object Recognition for learned ID 1 and uses width-only range; target coordinates remain suppressed until valid fixes and all required calibrations are available.
 
 Download the entire `firmware/camera_bench` folder for the experiment: it contains the `.ino`, `camera_geometry.h`, `stable_target_gate.h`, `navigation_math.h`, `person_navigation.h`, and `person_navigation_config.h`. The [computer-side converter](tools/gps_to_mgrs.py) accepts both the older car-GPS CSV formats and the new confirmed-target records.
 
@@ -50,12 +52,12 @@ esp32-robot-car/
   CHANGELOG.md                      Changes made to this project
   firmware/
     camera_bench/
-      camera_bench.ino              Active AprilTag camera test
+      camera_bench.ino              Active combined sensor/camera test
       camera_geometry.h             Shared box, control, and range calculations
       stable_target_gate.h          Non-blocking two-second target confirmation
       navigation_math.h             Width range, bearing and local coordinate projection
       person_navigation.h           Optional BNO085/GPS data and calibration gates
-      person_navigation_config.h    Proposed pins and measured-calibration settings
+      person_navigation_config.h    Confirmed bench pins and measured-calibration settings
   docs/
     camera-bench.md                Inspection, behavior, and test procedure
     hardware.md                    Wiring and unresolved hardware details
@@ -65,6 +67,7 @@ esp32-robot-car/
     roadmap.md                     Progress and later integration milestones
     distance-estimation.md          Calibration and range limitations
     navigation-wiring.md            Full wiring diagram and person-navigation setup
+    sensor-bench.md                 Combined sensor diagnostics and test sequence
   tests/
     camera_geometry_checks.cpp      Compile-time regression checks
     navigation_math_checks.cpp      Projection and calibrated-yaw regression checks
@@ -82,10 +85,10 @@ esp32-robot-car/
 ## Build and run
 
 1. Select the **ESP32 Dev Module** board in Arduino IDE for the ESP32-WROOM DevKit.
-2. Install/select the ESP32 board package and the DFRobot **HUSKYLENS** library. The local installation inspected during setup has Arduino-ESP32 `2.0.17` and HUSKYLENS `1.0.1`.
+2. Install/select the ESP32 board package and **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**. The latest source check used Arduino-ESP32 `4.0.0` and HUSKYLENS `1.0.1`.
 3. Open `firmware/camera_bench/camera_bench.ino` and use **Verify**.
 4. Review the [wiring](docs/hardware.md) and [bench procedure](docs/camera-bench.md#bench-test-procedure) before uploading.
-5. After upload, open Serial Monitor at **115200 baud** with a newline line ending. Set HuskyLens to I2C and use the learned AprilTag with ID 1. Send `?` for calibration commands.
+5. After upload, open Serial Monitor at **115200 baud** with a newline line ending. Set HuskyLens to I2C and teach the intended Object Recognition target as ID 1. Send `?` for commands and follow [sensor-bench.md](docs/sensor-bench.md).
 
 For a command-line build, run from the project root:
 
@@ -97,7 +100,7 @@ The sketch retains separate LEDC branches for Arduino-ESP32 2.x and 3.x. See [Es
 
 ## Next milestone
 
-Record the servo model, verify both tracking directions, and calibrate/check range at measured distances. The algorithm still recognizes AprilTags, so an estimate for a person carrying the tag is an estimate to that tag. Keep the bench behavior as the baseline before adding radio control or drive motors. The [roadmap](docs/roadmap.md#deferred-camera-ideas) records marker-free tracking and separate ranging ideas for later review.
+Record the servo model, verify both tracking directions, and calibrate/check range at measured distances. The default algorithm now recognizes learned Object Recognition ID 1. The earlier AprilTag mode remains selectable with the mode flag set to zero. Keep the bench behavior as the baseline before adding radio control or drive motors. The [roadmap](docs/roadmap.md#deferred-camera-ideas) records marker-free tracking and separate ranging ideas for later review.
 
 ## Storage
 

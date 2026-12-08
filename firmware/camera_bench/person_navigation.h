@@ -2,6 +2,7 @@
 #define ESP32_ROBOT_CAR_PERSON_NAVIGATION_H
 
 #include <Adafruit_BNO08x.h>
+#include <RTClib.h>
 #include <SPI.h>
 #include <TinyGPSPlus.h>
 
@@ -16,6 +17,12 @@ class PersonNavigation {
     gpsSerial_.setRxBufferSize(1024);
     gpsSerial_.begin(personnavconfig::GPS_BAUD, SERIAL_8N1, personnavconfig::GPS_RX,
                      personnavconfig::GPS_TX);
+    Serial.printf("GPS UART2: RX=%d, TX=%d, baud=%lu; leave GT-U7 RXD disconnected.\n",
+                  personnavconfig::GPS_RX, personnavconfig::GPS_TX, personnavconfig::GPS_BAUD);
+    rtcReady_ = rtc_.begin(&Wire);
+    Serial.println(rtcReady_ ? "DS3231 found; stored time is not changed automatically."
+                            : "DS3231 not found; GPS and camera tests can continue.");
+    Serial.println("Starting BNO085 over SPI...");
     SPI.begin(personnavconfig::BNO_SCK, personnavconfig::BNO_MISO, personnavconfig::BNO_MOSI,
               personnavconfig::BNO_CS);
     imuReady_ = bno_.begin_SPI(personnavconfig::BNO_CS, personnavconfig::BNO_INT, &SPI);
@@ -35,7 +42,11 @@ class PersonNavigation {
     }
     if (bno_.wasReset()) {
       headingValid_ = false;
+      headingSampleAvailable_ = false;
       imuReady_ = bno_.enableReport(SH2_ROTATION_VECTOR, 20000);
+      if (!imuReady_) {
+        return;
+      }
     }
     sh2_SensorValue_t event;
     if (!bno_.getSensorEvent(&event) || event.sensorId != SH2_ROTATION_VECTOR) {
@@ -43,10 +54,11 @@ class PersonNavigation {
     }
     const auto& q = event.un.rotationVector;
     const double norm = sqrt(q.real * q.real + q.i * q.i + q.j * q.j + q.k * q.k);
-    const int accuracy = event.status & 3;
-    headingValid_ = navigation::finite(norm) && norm > 0.5 &&
-                    accuracy >= personnavconfig::MIN_HEADING_ACCURACY;
-    if (!headingValid_) {
+    headingAccuracy_ = event.status & 3;
+    headingSampleAvailable_ = navigation::finite(norm) && norm > 0.5;
+    headingValid_ = headingSampleAvailable_ &&
+                    headingAccuracy_ >= personnavconfig::MIN_HEADING_ACCURACY;
+    if (!headingSampleAvailable_) {
       return;
     }
     const double w = q.real / norm, x = q.i / norm, y = q.j / norm, z = q.k / norm;
@@ -175,7 +187,103 @@ class PersonNavigation {
     Serial.println();
   }
 
+  // Independent diagnostics: these do not require a visible camera target.
+  void printSensors(uint32_t now) {
+    const bool locationFresh =
+        gps_.location.isValid() && gps_.location.age() <= personnavconfig::GPS_MAX_AGE_MS;
+    Serial.printf("GPS chars=%lu checksum_ok=%lu checksum_failed=%lu fix=%s",
+                  gps_.charsProcessed(), gps_.passedChecksum(), gps_.failedChecksum(),
+                  locationFresh ? "FRESH" : (gps_.location.isValid() ? "STALE" : "NO_FIX"));
+    if (gps_.satellites.isValid()) {
+      Serial.printf(" satellites=%lu", gps_.satellites.value());
+    }
+    if (gps_.hdop.isValid()) {
+      Serial.printf(" hdop=%.2f", gps_.hdop.hdop());
+    }
+    if (gps_.location.isValid()) {
+      Serial.printf(" car_lat=%.6f car_lon=%.6f age_ms=%lu", gps_.location.lat(),
+                    gps_.location.lng(), gps_.location.age());
+    }
+    if (gps_.date.isValid() && gps_.time.isValid() &&
+        gps_.date.age() <= personnavconfig::GPS_MAX_AGE_MS &&
+        gps_.time.age() <= personnavconfig::GPS_MAX_AGE_MS) {
+      Serial.printf(" gps_utc=%04u-%02u-%02uT%02u:%02u:%02uZ", gps_.date.year(),
+                    gps_.date.month(), gps_.date.day(), gps_.time.hour(), gps_.time.minute(),
+                    gps_.time.second());
+    }
+    Serial.println();
+
+    const bool sampleFresh =
+        headingSampleAvailable_ && now - headingAt_ <= personnavconfig::HEADING_MAX_AGE_MS;
+    Serial.printf("IMU ready=%d sample=%s accuracy=%d heading_valid=%d",
+                  imuReady_, sampleFresh ? "FRESH" : "MISSING_OR_STALE",
+                  headingAccuracy_, headingValid_ && sampleFresh);
+    if (sampleFresh) {
+      Serial.printf(" raw_yaw_deg=%.1f", rawYawDeg_);
+      if (headingValid_ && personnavconfig::TRUE_NORTH_HEADING_CALIBRATED) {
+        Serial.printf(" car_heading_true_deg=%.1f", navigation::normalizeBearing(
+            personnavconfig::HEADING_SIGN * rawYawDeg_ +
+            personnavconfig::HEADING_MOUNT_OFFSET_DEG + personnavconfig::MAGNETIC_DECLINATION_DEG));
+      }
+    }
+    Serial.printf(" north_calibrated=%d\n", personnavconfig::TRUE_NORTH_HEADING_CALIBRATED);
+
+    if (!clockPresent()) {
+      Serial.println("RTC status=MISSING");
+      return;
+    }
+    const DateTime time = rtc_.now();
+    if (!time.isValid()) {
+      Serial.println("RTC status=INVALID_TIME");
+      return;
+    }
+    Serial.printf("RTC status=%s time=%04u-%02u-%02uT%02u:%02u:%02u basis=%s\n",
+                  rtc_.lostPower() ? "TIME_NOT_SET" : "RUNNING",
+                  time.year(), time.month(), time.day(), time.hour(), time.minute(), time.second(),
+                  rtcUtcKnown_ ? "UTC" : "UNSPECIFIED");
+  }
+
+  // Explicit command only. Do not overwrite an existing clock on every boot.
+  void syncClockFromGPS() {
+    if (!clockPresent()) {
+      Serial.println("RTC sync refused: DS3231 unavailable.");
+      return;
+    }
+    if (!gps_.location.isValid() || gps_.location.age() > personnavconfig::GPS_MAX_AGE_MS ||
+        !gps_.date.isValid() || !gps_.time.isValid() ||
+        gps_.date.age() > personnavconfig::GPS_MAX_AGE_MS ||
+        gps_.time.age() > personnavconfig::GPS_MAX_AGE_MS ||
+        gps_.date.year() < 2020 || gps_.date.year() > 2099) {
+      Serial.println("RTC sync refused: need a fresh GPS fix and fresh UTC date/time.");
+      return;
+    }
+    const DateTime utc(gps_.date.year(), gps_.date.month(), gps_.date.day(),
+                       gps_.time.hour(), gps_.time.minute(), gps_.time.second());
+    if (!utc.isValid()) {
+      Serial.println("RTC sync refused: invalid GPS calendar.");
+      return;
+    }
+    rtc_.adjust(utc);
+    const DateTime readback = rtc_.now();
+    if (!readback.isValid() || rtc_.lostPower() ||
+        readback.unixtime() < utc.unixtime() || readback.unixtime() - utc.unixtime() > 2) {
+      Serial.println("RTC UTC write could not be verified.");
+      return;
+    }
+    rtcUtcKnown_ = true;
+    Serial.println("RTC set from GPS UTC and read back; this is a seconds-level bench sync.");
+  }
+
+
  private:
+  bool clockPresent() {
+    if (!rtcReady_) {
+      return false;
+    }
+    Wire.beginTransmission(personnavconfig::RTC_ADDRESS);
+    return Wire.endTransmission() == 0;
+  }
+
   void resetWidths() {
     for (int& sample : widths_) {
       sample = 0;
@@ -186,6 +294,11 @@ class PersonNavigation {
   HardwareSerial gpsSerial_;
   TinyGPSPlus gps_;
   Adafruit_BNO08x bno_;
+  RTC_DS3231 rtc_;
+  bool rtcReady_ = false;
+  bool rtcUtcKnown_ = personnavconfig::RTC_TIME_IS_UTC;
+  bool headingSampleAvailable_ = false;
+  int headingAccuracy_ = -1;
   bool imuReady_ = false, headingValid_ = false, estimateValid_ = false;
   bool widthCalibrated_ = personnavconfig::CAMERA_METRIC_CALIBRATED;
   double focalLengthPx_ = personnavconfig::FOCAL_LENGTH_PX;
