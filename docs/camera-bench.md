@@ -2,16 +2,6 @@
 
 This is the default camera mode. The optional person-navigation mode and proposed sensor wiring are documented separately in [navigation-wiring.md](navigation-wiring.md); it is disabled by default.
 
-## Source inspection
-
-The sketch matching the current project description was found at:
-
-```text
-C:\Users\einoj\AppData\Local\Temp\.arduinoIDE-unsaved2026117-12400-1tzuot5.v3xh\sketch_dec7b\sketch_dec7b.ino
-```
-
-The file was last modified on **2026-12-07 at 16:31:17 local time** when inspected. It is an Arduino IDE temporary sketch, so a permanent project copy is needed.
-
 | Setting | Actual source value | Meaning |
 | --- | --- | --- |
 | `servoPin` | `4` | PWM signal pin |
