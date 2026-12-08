@@ -70,7 +70,7 @@ The firmware starts GPS and RTC/IMU checks before connecting to HuskyLens. If Hu
 | `s` | Explicitly restart scanning |
 | `c 300` | Calibrate the width model at a measured 300 cm |
 | `r` | Clear distance calibration |
-| `t` | Explicitly set the DS3231 from fresh GPS UTC and verify readback |
+| `t` | Manually resynchronize the DS3231 from fresh GPS UTC; verify readback |
 
 Manual pulse commands outside **1300-1700 us** are refused. Both `p1300` and `p 1300` work, with leading/trailing whitespace and uppercase command letters accepted. The acknowledgement includes the GPIO and PWM-write result; an unknown command is echoed in brackets so input mistakes are visible. This remains a working command window, not a verified full 270-degree range. Startup still commands 1500 us and then searches until first acquisition. Calibration values set through commands remain in RAM unless copied into the configuration.
 
@@ -88,7 +88,9 @@ Send `d` for another snapshot or `v` to enable the earlier raw one-second diagno
 - `IMU ready=1 sample=FRESH` and changing `raw_yaw_deg` show orientation samples. Rotate the chassis separately from the camera. Low-accuracy samples remain visible for diagnosis, but are not accepted as a navigation heading.
 - `RTC status=RUNNING` prints the stored calendar time. Its seconds should advance. `TIME_NOT_SET` means the DS3231 oscillator-stop flag is set; it needs setting. `MISSING` means initialization/presence failed.
 
-GPS date/time is UTC. Zero/malformed NMEA dates such as `2000-00-00` are now treated as **unavailable**, even if the GPS parser marks the date field valid. They are never printed as a valid UTC time or used to set the RTC. The RTC's existing timezone is initially `UNSPECIFIED`; the program does not assume an old local-time value is UTC. After a fresh GPS fix/date/time is available, send `t` if you want to set the clock to UTC. This is a seconds-level bench sync, not PPS synchronization. Set `RTC_TIME_IS_UTC` true only if the stored RTC is known to use UTC and you want that label to persist after reboot. RTC time is diagnostic and is not required for coordinate projection.
+The clock is now **automatically set once per ESP32 boot**, after a fresh GPS position and valid fresh UTC date/time become available. It does not need a visible camera target, a working IMU, a calibrated servo or an attached computer. The GPS, ESP32 and RTC must remain wired and powered together. The success message is `RTC set from GPS UTC and read back`; failed writes can retry at most every five seconds. `t` remains available for another manual synchronization. Set `AUTO_SET_RTC_FROM_GPS = false` to restore manual-only operation.
+
+GPS date/time is UTC. Zero/malformed NMEA dates such as `2000-00-00` are now treated as **unavailable**, even if the GPS parser marks the date field valid. They are never printed as a valid UTC time or used to set the RTC. The RTC's existing timezone is initially `UNSPECIFIED`; the program does not assume an old local-time value is UTC before GPS synchronization. When a fresh GPS fix/date/time is available, automatic synchronization sets the RTC to UTC. Send `t` only when you want to repeat the operation. This is a seconds-level bench sync, not PPS synchronization. Set `RTC_TIME_IS_UTC` true only if the stored RTC is known to use UTC and you want that label to persist after reboot. RTC time is diagnostic and is not required for coordinate projection.
 
 ### 2. Tracking and range
 
@@ -102,7 +104,7 @@ At a measured 3.0 m, wait for a stable, centered, horizontally unclipped target 
 
 Use manual hold commands to measure camera yaw relative to the chassis at two pulse values within 1300-1700 us. Right/clockwise is positive and straight ahead is zero. Enter measured pulse/yaw pairs and set `SERVO_YAW_CALIBRATED` in `person_navigation_config.h`.
 
-Next determine `HEADING_SIGN`, mounting offset and true-north correction with the IMU mounted on the chassis. Raw IMU yaw is not automatically a compass bearing. Set `TRUE_NORTH_HEADING_CALIBRATED` only after that measurement. Send `a` to return to automatic centering.
+The user reports the installed sensor's **+Y forward and +X right**; verify that +Z points up. With the standard level ENU rotation-vector convention, the expected starting `HEADING_SIGN` is now -1 and the mounting offset remains zero. These are provisional, not measured calibration. Verify north/east/south/west on the actual mounted IMU, adjust sign/offset as necessary, and apply the true-north correction. Mounting arrows describe the chassis axes, not a permanent geographic heading. Raw IMU yaw is not automatically a compass bearing. Set `TRUE_NORTH_HEADING_CALIBRATED` only after that measurement. Send `a` to return to automatic centering.
 
 ### 4. Target coordinate estimates
 

@@ -21,8 +21,11 @@ class PersonNavigation {
     Serial.printf("GPS UART2: RX=%d, TX=%d, baud=%lu; leave GT-U7 RXD disconnected.\n",
                   personnavconfig::GPS_RX, personnavconfig::GPS_TX, personnavconfig::GPS_BAUD);
     rtcReady_ = rtc_.begin(&Wire);
-    Serial.println(rtcReady_ ? "DS3231 found; stored time is not changed automatically."
+    Serial.println(rtcReady_ ? "DS3231 found."
                             : "DS3231 not found; GPS and camera tests can continue.");
+    Serial.println(personnavconfig::AUTO_SET_RTC_FROM_GPS
+                       ? "RTC auto-sync enabled: first fresh GPS fix and valid UTC this boot."
+                       : "RTC auto-sync disabled; use t for an explicit GPS UTC sync.");
     Serial.println("Starting BNO085 over SPI...");
     SPI.begin(personnavconfig::BNO_SCK, personnavconfig::BNO_MISO, personnavconfig::BNO_MOSI,
               personnavconfig::BNO_CS);
@@ -39,6 +42,14 @@ class PersonNavigation {
       gps_.encode(gpsSerial_.read());
       gpsBytesSeen_ = true;
       lastGPSByteAt_ = now;
+    }
+    // Run before the IMU guard: clock setting does not require heading or a camera target.
+    if (personnavconfig::AUTO_SET_RTC_FROM_GPS && rtcReady_ && !rtcSyncedThisBoot_ &&
+        now - lastAutoRTCAttemptAt_ >= 5000 && gps_.location.isValid() &&
+        gps_.location.age() <= personnavconfig::GPS_MAX_AGE_MS && freshGPSUTC()) {
+      lastAutoRTCAttemptAt_ = now;
+      Serial.println("Automatic RTC sync: fresh GPS fix and UTC received.");
+      syncClockFromGPS();
     }
     if (!imuReady_) {
       return;
@@ -252,7 +263,7 @@ class PersonNavigation {
                   rtcUtcKnown_ ? "UTC" : "UNSPECIFIED");
   }
 
-  // Explicit command only. Do not overwrite an existing clock on every boot.
+  // Shared verified setter: automatic policy calls once per boot; t can repeat it manually.
   void syncClockFromGPS() {
     if (!clockPresent()) {
       Serial.println("RTC sync refused: DS3231 unavailable.");
@@ -277,6 +288,7 @@ class PersonNavigation {
       return;
     }
     rtcUtcKnown_ = true;
+    rtcSyncedThisBoot_ = true;
     Serial.println("RTC set from GPS UTC and read back; this is a seconds-level bench sync.");
   }
 
@@ -379,9 +391,11 @@ class PersonNavigation {
     } else {
       const DateTime time = rtc_.now();
       if (!time.isValid()) {
-        Serial.println("CLOCK  : INVALID TIME | set with t after a fresh GPS fix");
+        Serial.println("CLOCK  : INVALID TIME | waiting for valid GPS UTC; t can retry");
       } else if (rtc_.lostPower()) {
-        Serial.println("CLOCK  : FOUND, TIME NOT SET | t sets it after a fresh GPS fix");
+        Serial.println(personnavconfig::AUTO_SET_RTC_FROM_GPS
+                           ? "CLOCK  : FOUND, TIME NOT SET | waiting for GPS UTC (automatic)"
+                           : "CLOCK  : FOUND, TIME NOT SET | t sets it after a fresh GPS fix");
       } else {
         Serial.printf("CLOCK  : %04u-%02u-%02u %02u:%02u:%02u | %s\n", time.year(),
                       time.month(), time.day(), time.hour(), time.minute(), time.second(),
@@ -414,6 +428,8 @@ class PersonNavigation {
   Adafruit_BNO08x bno_;
   RTC_DS3231 rtc_;
   bool rtcReady_ = false;
+  bool rtcSyncedThisBoot_ = false;
+  uint32_t lastAutoRTCAttemptAt_ = 0;
   bool gpsBytesSeen_ = false;
   uint32_t lastGPSByteAt_ = 0;
   bool rtcUtcKnown_ = personnavconfig::RTC_TIME_IS_UTC;

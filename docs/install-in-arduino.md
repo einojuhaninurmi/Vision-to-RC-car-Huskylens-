@@ -22,7 +22,7 @@ Open `camera_bench.ino` in Arduino IDE. Replace the old files as a complete set.
 6. Open Serial Monitor at **115200 baud** with **Newline** or **Both NL & CR**. Carriage Return alone does not submit commands.
 7. The default `ENABLE_PERSON_GEOLOCATION = 1` selects **Object Recognition, learned ID 1**, with live GPS/IMU/RTC status. Teach the intended target in that algorithm. Set the flag to 0 only for the earlier AprilTag-only bench.
 
-Use `?` for help. `p 1500` holds the servo; `a` resumes automatic movement; `d` prints sensor status. A compact status block appears every two seconds without a visible target; `v` enables detailed raw diagnostics. `t` explicitly sets the DS3231 from fresh GPS UTC; startup never sets the RTC automatically.
+Use `?` for help. `p 1500` holds the servo; `a` resumes automatic movement; `d` prints sensor status. A compact status block appears every two seconds without a visible target; `v` enables detailed raw diagnostics. The DS3231 now sets itself once per boot when fresh GPS position and valid UTC become available; `t` repeats that synchronization manually. This does not depend on BNO085 or target detection.
 
 Tracking stays at 3 us command increments, search at 2 us, and the pulse window at 1300-1700 us. Send `c 300` at a measured 3 m to calibrate the width model. Servo yaw and true-north heading require separate measured calibration before target coordinates are emitted.
 

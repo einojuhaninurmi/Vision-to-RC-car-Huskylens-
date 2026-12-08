@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-08 - Automatic GPS clock setting and reported chassis axes
+
+- Enabled one verified GPS-UTC-to-DS3231 setting per ESP32 boot, after fresh GPS position and a valid fresh calendar/time are available. Retry failed attempts at most every five seconds; keep `t` for an explicit later synchronization and a config switch for manual-only operation.
+- Clock synchronization runs before the IMU-ready early return and does not require camera detection or navigation calibration. Empty NMEA dates remain rejected. No compilation-time or invented fallback time is used.
+- Recorded the user's +Y-forward, +X-right IMU mounting, with +Z-up to verify. Set expected level-ENU yaw sign to -1 as a provisional starting value. True-north calibration remains false until the mounted cardinal test and magnetic correction are verified.
+- Servo GPIO27, pulse limits and control behavior are unchanged. The user's latest log confirms manual 1300 us with active LEDC feedback but still no reported physical movement; the shield signal route, servo model and supply remain under investigation.
+- Validation: affected combined source passed against installed Espressif Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 headers. Full CLI build remains subject to the known esptool DLL extraction failure; automatic clock setting and compass sign are not physically verified.
+
+
 ## 2026-12-08 - Readable status and first bench diagnosis
 
 - Added a grouped two-second default panel with clear camera, servo/PWM, GPS, IMU, clock, calibration and USB-report states. `d` requests a snapshot; `v` restores detailed raw diagnostics. Target report CSV/receiver compatibility is unchanged; no radio transport was added.

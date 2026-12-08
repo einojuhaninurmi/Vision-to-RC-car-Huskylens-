@@ -81,7 +81,7 @@ The BNO085 breakout is now user-confirmed Adafruit. The RTC board variant and Aa
 
    Verify NMEA reception and a valid fix with a clear sky view. Serial Monitor stays at 115200 baud. The GPS UART speed and USB monitor speed are separate settings.
 3. Wire and test BNO085 SPI, including mode straps, INT, reset, and common ground. Mount it rigidly on the chassis and verify orientation changes when the car rotates, independent of servo movement.
-4. If the RTC model is confirmed, attach it to the shield I2C port and verify its SDA21/SCL22 routing. DS3231 status/time appears in the compact two-second panel; `v` enables one-second raw diagnostics. GPS fixes directly supply position; RTC time is not required for projection. Send `t` only when you want to set the RTC from fresh GPS UTC.
+4. If the RTC model is confirmed, attach it to the shield I2C port and verify its SDA21/SCL22 routing. DS3231 status/time appears in the compact two-second panel; `v` enables one-second raw diagnostics. GPS fixes directly supply position; RTC time is not required for projection. The RTC automatically sets itself once per boot after fresh GPS position and valid UTC arrive; `t` repeats the synchronization manually.
 5. Install the Arduino libraries used by the optional mode: **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**.
 6. Download the entire `firmware/camera_bench` folder, verify `ENABLE_PERSON_GEOLOCATION` is **1** (the new default) in `camera_bench.ino`, and use Verify before uploading. This selects `ALGORITHM_OBJECT_RECOGNITION`, so teach the intended person category/target as learned ID 1 in that algorithm. An AprilTag learned in another algorithm is not the same training.
 
@@ -99,7 +99,7 @@ Keep the current 1300-1700 us working window. Measure camera yaw relative to the
 
 ### BNO085 chassis heading
 
-Use the magnetically referenced **rotation vector**, not the drifting game-rotation vector. The code prints `raw_imu_yaw_deg`; its axis convention is not assumed to be car heading. Determine `HEADING_SIGN` and `HEADING_MOUNT_OFFSET_DEG` from north/east/south/west tests with the IMU mounted on the car. Correct magnetic north to true north using an appropriate local declination, or calibrate directly to a known true-north reference without adding that correction twice. Only then set `TRUE_NORTH_HEADING_CALIBRATED`.
+Use the magnetically referenced **rotation vector**, not the drifting game-rotation vector. The code prints `raw_imu_yaw_deg`; its axis convention is not assumed to be car heading. The user-confirmed mounting is +Y forward and +X right; verify +Z up. The expected level-ENU yaw sign is provisionally -1 with a zero mounting offset. Verify `HEADING_SIGN` and `HEADING_MOUNT_OFFSET_DEG` with north/east/south/west tests on the actual mounted car. Correct magnetic north to true north using an appropriate local declination, or calibrate directly to a known true-north reference without adding that correction twice. Only then set `TRUE_NORTH_HEADING_CALIBRATED`.
 
 ### Calculation and limits
 

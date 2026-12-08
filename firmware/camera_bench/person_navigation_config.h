@@ -8,6 +8,7 @@ constexpr int SERVO_PIN = 27;
 constexpr int I2C_SDA = 21;
 constexpr int I2C_SCL = 22;
 constexpr int RTC_ADDRESS = 0x68;
+constexpr bool AUTO_SET_RTC_FROM_GPS = true;  // Once per boot after a fresh fix and valid UTC.
 constexpr bool RTC_TIME_IS_UTC = false;  // True only if the stored clock was set to UTC.
 
 // Starting assumptions from the requested model, NOT measured calibration values.
@@ -35,10 +36,12 @@ constexpr int BNO_RESET = 33;
 constexpr unsigned long HEADING_MAX_AGE_MS = 500;
 constexpr int MIN_HEADING_ACCURACY = 2;
 
-// Determine axis sign/mounting offset from cardinal-direction tests on the installed sensor.
+// User mounting: sensor +Y points forward and +X points right; verify +Z points up.
+// Expected yaw sign for that level ENU mounting; confirm with live N/E/S/W tests.
+// Physical mounting does not by itself calibrate magnetic/true north.
 // Add local magnetic declination when the offset is referenced to magnetic north.
 constexpr bool TRUE_NORTH_HEADING_CALIBRATED = false;
-constexpr float HEADING_SIGN = 1.0f;
+constexpr float HEADING_SIGN = -1.0f;  // Provisional until the mounted cardinal test passes.
 constexpr float HEADING_MOUNT_OFFSET_DEG = 0.0f;
 constexpr float MAGNETIC_DECLINATION_DEG = 0.0f;
 
