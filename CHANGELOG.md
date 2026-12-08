@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08 - Correct servo identification to the reported three-wire unit
+
+- The user explicitly confirms only three servo wires. The prior application of a four-wire SER0046 feedback pinout from the model name was not justified for this physical unit.
+- User then confirmed the three colors as black/red/white. Documented the expected base roles: black ground, red supply and white PWM. Actual current connector assignments and loaded supply voltage remain to be checked.
+- The previous brown-feedback warning and analog-feedback expansion are not established for the user's three-wire servo. Preserved GPIO27, nominal reported 5 V and narrow test pulses; no firmware or physical wiring was changed.
+- Documentation correction only; no new tests were needed.
+
+
 ## 2026-12-08 - Reported DMS-MG90-A servo and model-specific wiring
 
 - User identifies DMS-MG90-A and a nominal 5 V separate supply. Manual 1300/1700 us commands and active LEDC feedback are reported without visible movement, including a reported direct GPIO27 test.

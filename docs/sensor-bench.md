@@ -21,7 +21,6 @@ Use GPIO labels, not physical header row numbers. Make connections with power of
 | DMS-MG90-A servo | White / PWM input | **GPIO27** |
 | Servo | Red / power + | User-reported regulated 5 V servo supply |
 | Servo | Black / GND | Servo supply negative and common ESP32 GND |
-| Servo | Brown / analog feedback | Leave disconnected during this test |
 | GT-U7 GPS | TXD | **GPIO26**, UART2 RX, 9600 baud |
 | GT-U7 GPS | RXD | **Leave disconnected** |
 | GT-U7 GPS | VCC | Regulated 5 V for the documented carrier |
@@ -47,13 +46,15 @@ Keep I2C pull-ups/signals in the ESP32's 3.3 V domain. GPS VCC is not its UART l
 
 The Adafruit BNO085 is mounted on the chassis. Its STEMMA QT connector is I2C; use the edge pins for this SPI configuration. SPI avoids the BNO08x I2C compatibility issue documented for ESP32. References: [Adafruit BNO085](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/pinouts), [compatibility](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/arduino), [RTC](https://wiki.seeedstudio.com/High_Accuracy_Pi_RTC-DS3231/), [HuskyLens](https://wiki.dfrobot.com/sen0305/), [GT-U7 carrier](https://www.laskakit.cz/en/goouuu-tech-gt-u7-gps-modul-ublox-stm32-s-eeprom--neo-6m-kompatibilni/).
 
-### Reported servo model and wire identification
+### Reported three-wire servo
 
-The user identifies the installed servo as **DMS-MG90-A**, with a nominal **5 V** separate supply, and previously reported the 270-degree version. DFRobot's SER0046 270-degree product documents **red = positive, black = ground, white = PWM input, brown = analog position feedback**. Brown must not be used as the ground connection. Verify the actual unit/270-degree label because DMS-MG90-A also appears on the 180-degree variant. [Manufacturer wiring/specification](https://www.dfrobot.com/product-1970.html).
+The user identifies the installed servo as **DMS-MG90-A**, with a nominal **5 V** separate supply and previously reported 270-degree travel. The physical unit has **three wires: black, red and white**, now explicitly confirmed by the user. The expected base wiring is black ground, red positive supply and white PWM to GPIO27, as shown above. The user's actual current connector assignments and voltage under load still need verification.
 
-For SER0046 the published supply range is 4.8-6 V, neutral command 1500 us and rated command range 500-2500 us. Keep the existing **1300-1700 us** test window until actual mounting clearance and angle mapping are checked. Do not assume the rated full travel is available in this camera assembly. The manufacturer lists approximately 200 mA no-load current at 4.8 V and up to about 800 mA at stall; a 5 V label alone does not establish available current or voltage at the servo connector under load.
+The earlier guide applied DFRobot's four-wire SER0046 analog-feedback description too broadly. There is no reported brown wire in this user's unit; no separate feedback wire or feedback capability is assumed. The earlier brown-feedback discussion must not be used to reinterpret the user's three wires. [Manufacturer reference for the red/black/white base roles and the distinct documented feedback version](https://www.dfrobot.com/product-1970.html).
 
-The user's latest manual test reports both 1300 and 1700 us with active LEDC feedback and no visible movement, including a reported direct GPIO27 test. This does not establish the waveform at the connector or a defective servo. Check the four wire roles first, then verify the 5 V supply at red/black under command. Leave brown disconnected for now; its 0-3.3 V feedback can be calibrated for physical camera angle in a later milestone.
+For the catalogued SER0046 feedback version the published supply range is 4.8-6 V, neutral command 1500 us and rated command range 500-2500 us. Those specifications and full travel do not establish the user's actual angle mapping. Keep the existing **1300-1700 us** test window and the reported 5 V supply while identifying/testing the unit.
+
+The user's latest manual test reports both 1300 and 1700 us with active LEDC feedback and no visible movement, including a reported direct GPIO27 test. This does not establish a connector waveform or a defective servo. Check actual red/black/white connections and measure supply voltage at red/black while commands change. Ask what produces the nominal 5 V and whether it has been measured at the servo; software PWM status cannot establish external power integrity.
 
 ## Install and start
 
