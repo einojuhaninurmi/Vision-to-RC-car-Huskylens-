@@ -5,6 +5,7 @@
 #include <RTClib.h>
 #include <SPI.h>
 #include <TinyGPSPlus.h>
+#include <string.h>
 
 #include "navigation_math.h"
 #include "person_navigation_config.h"
@@ -36,6 +37,8 @@ class PersonNavigation {
   void poll(uint32_t now) {
     while (gpsSerial_.available()) {
       gps_.encode(gpsSerial_.read());
+      gpsBytesSeen_ = true;
+      lastGPSByteAt_ = now;
     }
     if (!imuReady_) {
       return;
@@ -188,28 +191,34 @@ class PersonNavigation {
   }
 
   // Independent diagnostics: these do not require a visible camera target.
-  void printSensors(uint32_t now) {
+  void printSensors(uint32_t now, bool verbose = false) {
+    if (!verbose) {
+      printSensorSummary(now);
+      return;
+    }
     const bool locationFresh =
         gps_.location.isValid() && gps_.location.age() <= personnavconfig::GPS_MAX_AGE_MS;
     Serial.printf("GPS chars=%lu checksum_ok=%lu checksum_failed=%lu fix=%s",
-                  gps_.charsProcessed(), gps_.passedChecksum(), gps_.failedChecksum(),
+                  static_cast<unsigned long>(gps_.charsProcessed()),
+                  static_cast<unsigned long>(gps_.passedChecksum()),
+                  static_cast<unsigned long>(gps_.failedChecksum()),
                   locationFresh ? "FRESH" : (gps_.location.isValid() ? "STALE" : "NO_FIX"));
     if (gps_.satellites.isValid()) {
-      Serial.printf(" satellites=%lu", gps_.satellites.value());
+      Serial.printf(" satellites=%lu", static_cast<unsigned long>(gps_.satellites.value()));
     }
     if (gps_.hdop.isValid()) {
       Serial.printf(" hdop=%.2f", gps_.hdop.hdop());
     }
     if (gps_.location.isValid()) {
       Serial.printf(" car_lat=%.6f car_lon=%.6f age_ms=%lu", gps_.location.lat(),
-                    gps_.location.lng(), gps_.location.age());
+                    gps_.location.lng(), static_cast<unsigned long>(gps_.location.age()));
     }
-    if (gps_.date.isValid() && gps_.time.isValid() &&
-        gps_.date.age() <= personnavconfig::GPS_MAX_AGE_MS &&
-        gps_.time.age() <= personnavconfig::GPS_MAX_AGE_MS) {
+    if (freshGPSUTC()) {
       Serial.printf(" gps_utc=%04u-%02u-%02uT%02u:%02u:%02uZ", gps_.date.year(),
                     gps_.date.month(), gps_.date.day(), gps_.time.hour(), gps_.time.minute(),
                     gps_.time.second());
+    } else {
+      Serial.print(" gps_utc=unavailable");
     }
     Serial.println();
 
@@ -250,10 +259,7 @@ class PersonNavigation {
       return;
     }
     if (!gps_.location.isValid() || gps_.location.age() > personnavconfig::GPS_MAX_AGE_MS ||
-        !gps_.date.isValid() || !gps_.time.isValid() ||
-        gps_.date.age() > personnavconfig::GPS_MAX_AGE_MS ||
-        gps_.time.age() > personnavconfig::GPS_MAX_AGE_MS ||
-        gps_.date.year() < 2020 || gps_.date.year() > 2099) {
+        !freshGPSUTC()) {
       Serial.println("RTC sync refused: need a fresh GPS fix and fresh UTC date/time.");
       return;
     }
@@ -274,8 +280,120 @@ class PersonNavigation {
     Serial.println("RTC set from GPS UTC and read back; this is a seconds-level bench sync.");
   }
 
+  void printTargetSummary(uint32_t now) {
+    if (widthCount_ > 0 && now - widthAt_ <= 250) {
+      Serial.printf("RANGE  : %.2f m estimate | box width %.1f px | calibration %s\n",
+                    estimatedRangeM_, meanWidthPx_, widthCalibrated_ ? "DONE" : "NEEDED");
+    } else {
+      Serial.println("RANGE  : unavailable (missing or clipped box)");
+    }
+    Serial.printf("NAV    : %s\n", statusExplanation());
+  }
+
 
  private:
+
+  bool freshGPSUTC() {
+    return gps_.date.isValid() && gps_.time.isValid() &&
+           gps_.date.age() <= personnavconfig::GPS_MAX_AGE_MS &&
+           gps_.time.age() <= personnavconfig::GPS_MAX_AGE_MS &&
+           navigation::validUtcCalendar(gps_.date.year(), gps_.date.month(), gps_.date.day(),
+                                        gps_.time.hour(), gps_.time.minute(), gps_.time.second());
+  }
+
+  const char* statusExplanation() const {
+    if (!strcmp(status_, "WAITING_FOR_TARGET")) {
+      return "waiting for learned target ID 1";
+    }
+    if (!strcmp(status_, "WIDTH_EDGE_OR_MISSING")) {
+      return "need a full-width target box";
+    }
+    if (!strcmp(status_, "WARMING_WIDTH")) {
+      return "collecting width measurements";
+    }
+    if (!strcmp(status_, "CENTER_AND_SETTLE")) {
+      return "center target and let servo command settle";
+    }
+    if (!strcmp(status_, "CALIBRATE_CAMERA_WIDTH")) {
+      return "range calibration needed: c <cm>";
+    }
+    if (!strcmp(status_, "CALIBRATE_270_DEG_SERVO")) {
+      return "measured servo pulse/yaw calibration needed";
+    }
+    if (!strcmp(status_, "CALIBRATE_TRUE_NORTH_HEADING")) {
+      return "true-north calibration needed";
+    }
+    if (!strcmp(status_, "GPS_FIX_MISSING_OR_STALE")) {
+      return "need a fresh GPS fix with 4 satellites";
+    }
+    if (!strcmp(status_, "HEADING_MISSING_OR_STALE")) {
+      return "need a fresh calibrated IMU sample";
+    }
+    if (!strcmp(status_, "OUTSIDE_SERVO_CALIBRATION")) {
+      return "servo is outside measured yaw calibration";
+    }
+    if (!strcmp(status_, "ESTIMATED_TARGET_GPS")) {
+      return "estimated target coordinates available";
+    }
+    return "projection input unavailable or invalid";
+  }
+
+  void printSensorSummary(uint32_t now) {
+    const bool locationFresh =
+        gps_.location.isValid() && gps_.location.age() <= personnavconfig::GPS_MAX_AGE_MS;
+    if (gps_.charsProcessed() == 0) {
+      Serial.println("GPS    : NO DATA | check TXD -> GPIO26 and 9600 baud");
+    } else if (!gpsBytesSeen_ || now - lastGPSByteAt_ > 3000) {
+      Serial.println("GPS    : NO RECENT UART DATA | check power and TXD -> GPIO26");
+    } else if (gps_.passedChecksum() == 0) {
+      Serial.println("GPS    : data received, but no valid NMEA sentences");
+    } else if (!locationFresh) {
+      Serial.printf("GPS    : NMEA received | %s | satellites %lu | position unavailable\n",
+                    gps_.location.isValid() ? "FIX STALE" : "NO FIX",
+                    gps_.satellites.isValid() ? gps_.satellites.value() : 0UL);
+    } else {
+      Serial.printf("GPS    : FIX | car %.6f, %.6f | satellites %lu | age %lu ms\n",
+                    gps_.location.lat(), gps_.location.lng(),
+                    gps_.satellites.isValid() ? gps_.satellites.value() : 0UL,
+                    static_cast<unsigned long>(gps_.location.age()));
+    }
+    if (freshGPSUTC()) {
+      Serial.printf("UTC    : %04u-%02u-%02u %02u:%02u:%02u\n", gps_.date.year(),
+                    gps_.date.month(), gps_.date.day(), gps_.time.hour(), gps_.time.minute(),
+                    gps_.time.second());
+    }
+
+    const bool sampleFresh =
+        headingSampleAvailable_ && now - headingAt_ <= personnavconfig::HEADING_MAX_AGE_MS;
+    if (!imuReady_) {
+      Serial.println("IMU    : NOT READY | check SPI, INT/RST, P0/P1 and power; then restart");
+    } else if (!sampleFresh) {
+      Serial.println("IMU    : initialized, waiting for a fresh rotation sample");
+    } else {
+      Serial.printf("IMU    : raw yaw %.1f deg | accuracy %d/3 | sample quality %s\n",
+                    rawYawDeg_, headingAccuracy_, headingValid_ ? "GOOD" : "LOW");
+    }
+
+    if (!clockPresent()) {
+      Serial.println("CLOCK  : NOT FOUND | check shared I2C bus and power");
+    } else {
+      const DateTime time = rtc_.now();
+      if (!time.isValid()) {
+        Serial.println("CLOCK  : INVALID TIME | set with t after a fresh GPS fix");
+      } else if (rtc_.lostPower()) {
+        Serial.println("CLOCK  : FOUND, TIME NOT SET | t sets it after a fresh GPS fix");
+      } else {
+        Serial.printf("CLOCK  : %04u-%02u-%02u %02u:%02u:%02u | %s\n", time.year(),
+                      time.month(), time.day(), time.hour(), time.minute(), time.second(),
+                      rtcUtcKnown_ ? "UTC" : "timezone unspecified");
+      }
+    }
+    Serial.printf("CAL    : range %s | servo yaw %s | true north %s\n",
+                  widthCalibrated_ ? "DONE" : "NEEDED",
+                  personnavconfig::SERVO_YAW_CALIBRATED ? "DONE" : "NEEDED",
+                  personnavconfig::TRUE_NORTH_HEADING_CALIBRATED ? "DONE" : "NEEDED");
+  }
+
   bool clockPresent() {
     if (!rtcReady_) {
       return false;
@@ -296,6 +414,8 @@ class PersonNavigation {
   Adafruit_BNO08x bno_;
   RTC_DS3231 rtc_;
   bool rtcReady_ = false;
+  bool gpsBytesSeen_ = false;
+  uint32_t lastGPSByteAt_ = 0;
   bool rtcUtcKnown_ = personnavconfig::RTC_TIME_IS_UTC;
   bool headingSampleAvailable_ = false;
   int headingAccuracy_ = -1;

@@ -6,6 +6,14 @@
 
 namespace navigation {
 
+// NMEA parsers can mark empty calendar fields valid; reject them before display or RTC sync.
+constexpr bool validUtcCalendar(int year, int month, int day, int hour, int minute, int second) {
+  return year >= 2020 && year <= 2099 && month >= 1 && month <= 12 && day >= 1 &&
+         day <= (month == 2 ? (year % 4 == 0 ? 29 : 28) :
+                 (month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31)) &&
+         hour >= 0 && hour < 24 && minute >= 0 && minute < 60 && second >= 0 && second < 60;
+}
+
 constexpr double pi = 3.14159265358979323846;
 constexpr double metersPerDegree = 111111.0;  // Local, short-distance approximation.
 

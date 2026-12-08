@@ -38,3 +38,14 @@ static_assert(!validInputs(50, 160, 0.45, 0, 60, 25, 0, 0), "Missing focal calib
 static_assert(!validInputs(50, 160, 0.45, 250, 90, 25, 0, 0), "Polar approximation rejected");
 static_assert(!validInputs(50, 160, 0.45, 250, 60, 181, 0, 0), "Invalid longitude rejected");
 static_assert(!navigation::finite(HUGE_VAL), "Infinite sensor data rejected");
+
+static_assert(!validUtcCalendar(2000, 0, 0, 0, 0, 0), "Empty NMEA date is unavailable");
+static_assert(!validUtcCalendar(2026, 0, 8, 12, 0, 0), "Reject zero month");
+static_assert(!validUtcCalendar(2026, 12, 0, 12, 0, 0), "Reject zero day");
+static_assert(validUtcCalendar(2026, 12, 8, 23, 59, 59), "Accept a normal fresh GPS calendar");
+static_assert(validUtcCalendar(2024, 2, 29, 0, 0, 0), "Leap day accepted");
+static_assert(!validUtcCalendar(2026, 2, 29, 0, 0, 0), "Non-leap day rejected");
+static_assert(!validUtcCalendar(2026, 4, 31, 0, 0, 0), "Month length enforced");
+static_assert(!validUtcCalendar(2026, 12, 8, 24, 0, 0), "Reject hour 24");
+static_assert(!validUtcCalendar(2026, 12, 8, 12, 60, 0), "Reject minute 60");
+static_assert(!validUtcCalendar(2026, 12, 8, 12, 0, 60), "RTC cannot store a leap second");

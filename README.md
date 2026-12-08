@@ -12,7 +12,7 @@ The current camera/navigation firmware contains **no drive-motor, PS4 or LoRa co
 
 ## Start here
 
-The active sketch now defaults to the combined sensor bench: `ENABLE_PERSON_GEOLOCATION = 1`. It prints independent GPS/IMU/RTC status every second, including when no target is visible or HuskyLens is unavailable. Use `p 1500` for a manual servo hold, `a` to resume automatic motion, `d` for diagnostics, and `t` to explicitly set the DS3231 from fresh GPS UTC. It never silently overwrites the clock at startup. See [the complete test sequence](docs/sensor-bench.md).
+The active sketch now defaults to the combined sensor bench: `ENABLE_PERSON_GEOLOCATION = 1`. It prints a grouped status panel every two seconds, including when no target is visible or HuskyLens is unavailable. Send `v` for the detailed raw counters and `d` for an immediate panel. Invalid GPS calendar values are shown as unavailable. Use `p 1500` for a manual servo hold, `a` to resume automatic motion, `d` for diagnostics, and `t` to explicitly set the DS3231 from fresh GPS UTC. It never silently overwrites the clock at startup. See [the complete test sequence](docs/sensor-bench.md).
 
 Confirmed target reports now require **two seconds of continuous tracking** and a current valid calibrated position. The [report specification](docs/target-reports.md) describes the one-report policy and receiver-side MGRS display. This is currently a USB serial preview; LoRa/inter-board transport is not yet implemented.
 

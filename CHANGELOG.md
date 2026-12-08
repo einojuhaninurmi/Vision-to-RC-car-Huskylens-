@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-08 - Readable status and first bench diagnosis
+
+- Added a grouped two-second default panel with clear camera, servo/PWM, GPS, IMU, clock, calibration and USB-report states. `d` requests a snapshot; `v` restores detailed raw diagnostics. Target report CSV/receiver compatibility is unchanged; no radio transport was added.
+- Added real LEDC write/frequency checks, explicitly labelled as software/peripheral feedback rather than measured servo motion. Preserved GPIO27, narrow pulses and all automatic tracking behavior.
+- Made manual commands accept `p1300` as well as `p 1300`, uppercase command letters and surrounding whitespace. Echo unknown input and include GPIO/PWM status in a manual-hold acknowledgement.
+- Fixed empty/malformed NMEA calendars being displayed as GPS UTC. Calendar/freshness checks now guard both display and RTC synchronization. Added ten production-helper assertions for the observed zero date, calendar limits and leap days.
+- User-reported first sensor run: ID 1 acquired; valid NMEA received without a position fix; BNO085 unavailable; RTC found with time unset; physical servo movement not observed. These observations do not establish coordinate accuracy or a working servo signal path.
+- Read-only Arduino UI inspection showed Serial Monitor disconnected; CLI also found no boards at the time checked. Documented connection and shield-signal checks without treating them as proof of the earlier failure's cause.
+- Validation: 92 C++11 numeric/calendar assertions passed. Both source modes passed on Espressif Arduino-ESP32 4.0.0 (LEDC pin API) and installed Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 (LEDC channel API). Full Bluepad32 CLI generation failed at local esptool DLL extraction. No updated upload or live hardware success is claimed.
+
+
 ## 2026-12-08 - Combined sensor bench and confirmed GPIO27 servo
 
 - Applied the user-confirmed servo signal GPIO27. GPS remains UART2 RX26 at 9600 baud with TX disabled; GPS RXD must stay disconnected so it cannot share PWM GPIO27. Added a compile-time guard against a UART/servo pin collision.

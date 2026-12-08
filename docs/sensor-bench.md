@@ -62,7 +62,8 @@ The firmware starts GPS and RTC/IMU checks before connecting to HuskyLens. If Hu
 | Command | Action |
 | --- | --- |
 | `?` | Show help |
-| `d` | Print GPS, BNO085 and RTC status immediately |
+| `d` | Request a complete compact status snapshot |
+| `v` | Toggle detailed raw diagnostics on/off |
 | `p 1500` | Hold the servo at 1500 us; disable automatic movement |
 | `p 1300`, `p 1700` | Hold another command within the existing narrow window |
 | `a` | Resume automatic mode |
@@ -71,13 +72,15 @@ The firmware starts GPS and RTC/IMU checks before connecting to HuskyLens. If Hu
 | `r` | Clear distance calibration |
 | `t` | Explicitly set the DS3231 from fresh GPS UTC and verify readback |
 
-Manual pulse commands outside **1300-1700 us** are refused. This remains a working command window, not a verified full 270-degree range. Startup still commands 1500 us and then searches until first acquisition. Calibration values set through commands remain in RAM unless copied into the configuration.
+Manual pulse commands outside **1300-1700 us** are refused. Both `p1300` and `p 1300` work, with leading/trailing whitespace and uppercase command letters accepted. The acknowledgement includes the GPIO and PWM-write result; an unknown command is echoed in brackets so input mistakes are visible. This remains a working command window, not a verified full 270-degree range. Startup still commands 1500 us and then searches until first acquisition. Calibration values set through commands remain in RAM unless copied into the configuration.
 
 ## Test in this order
 
 ### 1. Sensor status without a camera target
 
-GPS, IMU and RTC lines appear every second, even without a detected target.
+A readable status block appears every **two seconds**, even without a detected target. It shows camera state, the GPIO27 PWM command/frequency, GPS reception/fix, IMU startup/sample quality, clock state, calibration requirements and USB report status. PWM feedback is software/peripheral state, not measured physical movement.
+
+Send `d` for another snapshot or `v` to enable the earlier raw one-second diagnostics and camera-detail lines. The raw counters below are useful when diagnosing reception:
 
 - `GPS chars=...` should increase. Zero characters suggests GPS power/TXD/RX26/baud wiring needs checking.
 - `checksum_ok` should increase. Characters without valid NMEA checksums suggest the wrong baud rate, signal quality or incorrect input data.
@@ -85,7 +88,7 @@ GPS, IMU and RTC lines appear every second, even without a detected target.
 - `IMU ready=1 sample=FRESH` and changing `raw_yaw_deg` show orientation samples. Rotate the chassis separately from the camera. Low-accuracy samples remain visible for diagnosis, but are not accepted as a navigation heading.
 - `RTC status=RUNNING` prints the stored calendar time. Its seconds should advance. `TIME_NOT_SET` means the DS3231 oscillator-stop flag is set; it needs setting. `MISSING` means initialization/presence failed.
 
-GPS date/time is UTC. The RTC's existing timezone is initially `UNSPECIFIED`; the program does not assume an old local-time value is UTC. After a fresh GPS fix/date/time is available, send `t` if you want to set the clock to UTC. This is a seconds-level bench sync, not PPS synchronization. Set `RTC_TIME_IS_UTC` true only if the stored RTC is known to use UTC and you want that label to persist after reboot. RTC time is diagnostic and is not required for coordinate projection.
+GPS date/time is UTC. Zero/malformed NMEA dates such as `2000-00-00` are now treated as **unavailable**, even if the GPS parser marks the date field valid. They are never printed as a valid UTC time or used to set the RTC. The RTC's existing timezone is initially `UNSPECIFIED`; the program does not assume an old local-time value is UTC. After a fresh GPS fix/date/time is available, send `t` if you want to set the clock to UTC. This is a seconds-level bench sync, not PPS synchronization. Set `RTC_TIME_IS_UTC` true only if the stored RTC is known to use UTC and you want that label to persist after reboot. RTC time is diagnostic and is not required for coordinate projection.
 
 ### 2. Tracking and range
 
@@ -109,8 +112,20 @@ Target reports remain unavailable until the camera width, servo yaw and true-nor
 
 Do not enable calibration flags just to obtain numbers: the defaults are deliberately not a physical angle or true heading. Six coordinate decimals are formatting, not accuracy. The width model, magnetic environment and GPS error limit the estimate. See [navigation-wiring.md](navigation-wiring.md) and [target-reports.md](target-reports.md).
 
+## When the servo does not move
+
+First check that Serial Monitor is actually connected to the camera ESP32. **Not connected** means typed commands cannot reach the board, and the monitor can still show old lines. Reconnect USB, select the current COM port and check that new status timestamps advance.
+
+Send `p 1300`, wait, then `p 1700`. Require the matching `Manual hold: ...` acknowledgement. If the command is still 1479 us, those test setpoints have not been confirmed. In the new panel check GPIO27 and PWM ACTIVE/ERROR plus its frequency. ACTIVE is not a measurement at the shield connector.
+
+With power off, verify that the shield's actual servo SIG port routes to ESP32 GPIO27. Its exact schematic remains unverified. Keep the separately powered servo's ground common with ESP32 GND. If necessary, bypass the shield signal path with a direct GPIO27-to-SIG wire while retaining the correct external supply and ground. Do not change power voltage without the servo specification.
+
+An IMU NOT READY status is a separate startup/report failure, not just missing north calibration. Check SPI SCL18/SDA19/DI23/CS13/INT32/RST33 and P0/P1 to 3V3, then restart. A four-wire STEMMA QT cable alone does not provide this SPI connection.
+
+A Bluepad32 startup banner can come from the selected Bluepad32 board package. It does not by itself prove a different sketch is running. The sensor bench does not need Bluetooth. Both the installed Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 and Espressif 4.0.0 source paths have now been checked.
+
 ## Validation
 
-Source syntax passed against the installed **Arduino-ESP32 4.0.0**, real HUSKYLENS/BNO08x/TinyGPSPlus/RTClib headers and the LEDC pin API branch, for combined mode and the retained camera-only mode. Existing 82 C++11 mathematical assertions and eight C++14 target-gate scenarios passed.
+Source syntax passed against the installed **Arduino-ESP32 4.0.0**, real HUSKYLENS/BNO08x/TinyGPSPlus/RTClib headers and the LEDC pin API branch, for combined mode and the retained camera-only mode. The current 92 C++11 numerical/calendar assertions passed, including ten regressions for empty dates, month/day limits and leap days. Both combined and camera-only source paths also passed against the installed Bluepad32 4.1.0 package (Arduino-ESP32 2.0.17, LEDC channel branch).
 
 A full CLI build was attempted and failed in esptool while extracting VCRUNTIME140.dll, before firmware generation. No successful full link, upload, live sensor reading, servo motion or coordinate accuracy is claimed for this revision.

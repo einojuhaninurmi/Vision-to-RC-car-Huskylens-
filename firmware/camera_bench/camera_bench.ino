@@ -21,6 +21,7 @@
 #pragma GCC diagnostic pop
 #include <esp_arduino_version.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "camera_geometry.h"
 #include "stable_target_gate.h"
@@ -86,6 +87,10 @@ bool targetVisible = false;
 bool cameraResponsive = false;
 bool cameraReady = false;
 bool manualServoHold = false;
+bool servoPwmHealthy = false;
+bool verboseLogging = false;
+bool statusRequested = false;
+uint32_t lastDashboardAt = 0;
 uint32_t lastCameraProbeAt = 0;
 bool sizeFilterReady = false;
 camera::Box targetBox;
@@ -126,9 +131,10 @@ void setServoPulse(int requestedUs) {
   const uint32_t duty = uint32_t(pulseUs) * (1UL << pwmBits) / 20000;
 
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcWrite(servoPin, duty);
+  servoPwmHealthy = ledcWrite(servoPin, duty);
 #else
   ledcWrite(pwmChannel, duty);
+  servoPwmHealthy = ledcReadFreq(pwmChannel) > 0;
 #endif
 }
 
@@ -155,9 +161,9 @@ void printHelp() {
   Serial.println("          r = clear distance calibration; s = restart search; ? = help.");
   Serial.println("          p <us> = manual hold (1300..1700); a = resume automatic mode.");
 #if ENABLE_PERSON_GEOLOCATION
-  Serial.println("          t = explicitly set DS3231 from fresh GPS UTC; d = sensor status.");
+  Serial.println("          t = set DS3231 from fresh GPS UTC; d = status; v = raw diagnostics.");
 #endif
-  Serial.println("After acquisition, target loss holds position until the target is visible again.");
+  Serial.println("After acquisition, loss holds position until the target is visible again.");
   Serial.println("Tracking uses 3 us command steps at a nominal 40 ms interval.");
   Serial.println("Target reports need 2 s continuous detection and a valid calibrated position.");
 }
@@ -189,11 +195,28 @@ void calibrateRange(float distanceCm, uint32_t now) {
 }
 
 void handleSerialLine(uint32_t now) {
+  // Accept whitespace/case variations and p1300 as well as p 1300.
+  while (serialLength > 0 &&
+         (serialLine[serialLength - 1] == ' ' || serialLine[serialLength - 1] == '\t')) {
+    --serialLength;
+  }
+  size_t leading = 0;
+  while (leading < serialLength &&
+         (serialLine[leading] == ' ' || serialLine[leading] == '\t')) {
+    ++leading;
+  }
+  if (leading > 0) {
+    memmove(serialLine, serialLine + leading, serialLength - leading);
+    serialLength -= leading;
+  }
   serialLine[serialLength] = '\0';
   if (serialLength == 0) {
     return;
   }
-  if (serialLine[0] == 'c' && (serialLine[1] == ' ' || serialLine[1] == '\t')) {
+  if (serialLine[0] >= 'A' && serialLine[0] <= 'Z') {
+    serialLine[0] += 'a' - 'A';
+  }
+  if (serialLine[0] == 'c') {
     char* end = nullptr;
     const float distanceCm = strtof(serialLine + 1, &end);
     while (*end == ' ' || *end == '\t') {
@@ -223,7 +246,7 @@ void handleSerialLine(uint32_t now) {
     sweepPaused = false;
     Serial.println("Search restarted by command; scanning from the current position.");
     return;
-  } else if (serialLine[0] == 'p' && (serialLine[1] == ' ' || serialLine[1] == '\t')) {
+  } else if (serialLine[0] == 'p') {
     char* end = nullptr;
     const long requested = strtol(serialLine + 1, &end, 10);
     while (*end == ' ' || *end == '\t') {
@@ -237,7 +260,9 @@ void handleSerialLine(uint32_t now) {
     trackingActive = false;
     stableCalibrationFrames = 0;
     setServoPulse(static_cast<int>(requested));
-    Serial.printf("Manual hold: %d us. Send a to resume automatic centering.\n", pulseUs);
+    Serial.printf("Manual hold: %d us on GPIO%d | PWM write %s | a resumes automatic mode.\n",
+                  pulseUs, servoPin, servoPwmHealthy ? "OK" : "FAILED");
+    statusRequested = true;
     return;
   } else if (serialLength == 1 && serialLine[0] == 'a') {
     manualServoHold = false;
@@ -248,15 +273,20 @@ void handleSerialLine(uint32_t now) {
   } else if (serialLength == 1 && serialLine[0] == 't') {
     personNavigation.syncClockFromGPS();
     return;
-  } else if (serialLength == 1 && serialLine[0] == 'd') {
-    personNavigation.printSensors(now);
-    return;
 #endif
+  } else if (serialLength == 1 && serialLine[0] == 'd') {
+    statusRequested = true;
+    return;
+  } else if (serialLength == 1 && serialLine[0] == 'v') {
+    verboseLogging = !verboseLogging;
+    statusRequested = true;
+    Serial.println(verboseLogging ? "Raw diagnostics ON." : "Raw diagnostics OFF.");
+    return;
   } else if (serialLength == 1 && serialLine[0] == '?') {
     printHelp();
     return;
   }
-  Serial.println("Unknown command. Send ? with a newline for help.");
+  Serial.printf("Unknown command: [%s]. Try p 1300, a, d, v or ?.\n", serialLine);
 }
 
 void readSerialCommands(uint32_t now) {
@@ -388,7 +418,7 @@ void followTarget(const camera::Box& selected, uint32_t now) {
 }
 
 void logStatus(uint32_t now) {
-  if (now - lastLogAt < 500) {
+  if (!verboseLogging || now - lastLogAt < 500) {
     return;
   }
   lastLogAt = now;
@@ -428,6 +458,48 @@ void logStatus(uint32_t now) {
   const float relativeRange =
       camera::estimateRange(1.0f, relativeReferenceHeightPx, filteredHeightPx);
   Serial.printf(" relative_range=%.2fx height_filtered=%.1f px\n", relativeRange, filteredHeightPx);
+#endif
+}
+
+
+void printDashboard(uint32_t now) {
+  if (!statusRequested && now - lastDashboardAt < 2000) {
+    return;
+  }
+  lastDashboardAt = now;
+  statusRequested = false;
+  Serial.printf("\n--- BENCH | %lu s ---\n", static_cast<unsigned long>(now / 1000));
+  const bool visible = cameraResponsive && targetVisible && now - lastSeenAt <= 250;
+  if (!cameraReady) {
+    Serial.println("CAMERA : NOT READY | checking I2C connection");
+  } else if (visible) {
+    Serial.printf("CAMERA : ID %d | center %.1f/160 px | error %+.1f px | %s\n",
+                  targetBox.id, filteredCenterX, filteredCenterX - imageCenterX,
+                  trackingActive ? "CENTERING" : "HOLDING");
+  } else {
+    Serial.printf("CAMERA : ID 1 not visible | %s\n",
+                  !targetSeenBefore && !manualServoHold ? "SEARCHING" : "HOLDING POSITION");
+  }
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  const double frequency = ledcReadFreq(servoPin);
+#else
+  const double frequency = ledcReadFreq(pwmChannel);
+#endif
+  Serial.printf("SERVO  : GPIO%d | command %d us | PWM %s, %.0f Hz | %s\n",
+                servoPin, pulseUs, servoPwmHealthy && frequency > 0 ? "ACTIVE" : "ERROR",
+                frequency, manualServoHold ? "MANUAL" : "AUTO");
+  Serial.println("         PWM status is software feedback; physical motion is not measured.");
+#if ENABLE_PERSON_GEOLOCATION
+  personNavigation.printSensors(now);
+  if (visible) {
+    personNavigation.printTargetSummary(now);
+  }
+  const char* reportState = targetReportGate.reported() ? "CREATED" :
+      (targetReportGate.ready(now) ? "WAITING FOR VALID CALIBRATED POSITION" : "NOT CONFIRMED");
+  Serial.printf("REPORT : %s | continuous %lu/2000 ms | USB ONLY; LoRa not implemented\n",
+                reportState, static_cast<unsigned long>(targetReportGate.continuousMs(now)));
+#else
+  Serial.println("MODE   : AprilTag-only; navigation sensors disabled");
 #endif
 }
 
@@ -488,12 +560,13 @@ void loop() {
   const uint32_t now = millis();
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.poll(now);
-  if (now - lastSensorLogAt >= 1000) {
+  if (verboseLogging && now - lastSensorLogAt >= 1000) {
     lastSensorLogAt = now;
-    personNavigation.printSensors(now);
+    personNavigation.printSensors(now, true);
   }
 #endif
   readSerialCommands(now);
+  printDashboard(now);
   if (!cameraReady) {
     if (now - lastCameraProbeAt >= 1000) {
       initializeCamera(now);
