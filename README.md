@@ -92,4 +92,4 @@ Record the servo model, verify both tracking directions, and calibrate/check ran
 
 ## Storage
 
-This project was initially assembled under `%TEMP%\esp32-robot-car` because Windows denied creating it under `C:\Users\einoj\Projects` and `C:\Users\einoj\Documents\ChatGPT`. The project is also stored in the [GitHub repository](https://github.com/einojuhaninurmi/Vision-to-RC-car-Huskylens-). Clone the repository or download and extract its ZIP into a permanent writable folder for ongoing work. All internal project links are relative.
+The project is also stored in the [GitHub repository](https://github.com/einojuhaninurmi/Vision-to-RC-car-Huskylens-). Clone the repository or download and extract its ZIP into a permanent writable folder for ongoing work. All internal project links are relative.
