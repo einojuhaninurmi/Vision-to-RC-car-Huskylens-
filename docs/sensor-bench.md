@@ -8,6 +8,14 @@ The active sketch is `firmware/camera_bench/camera_bench.ino`. It now defaults t
 
 The user confirmed **servo signal GPIO27** and no other changes to the previously discussed sensor pins. GPIO27 is therefore no longer a GPS TX pin. Hardware operation and measurement accuracy still require a physical test.
 
+## Current requested motion test
+
+`continuousSearchTest = true` in `camera_bench.ino` now makes the camera servo scan whenever ID 1 is missing, follow while it is visible, and immediately resume scanning when it disappears. Both `stepUs` and `followStepUs` are **5 us**, with limits **500-2000 us**, a 1500 us startup command, nominal 40 ms updates and the existing one-second endpoint pause. GPIO27 remains the servo output.
+
+Search releases the old box association so a new ID-1 detection is not excluded by the previous box position. Reacquisition starts a new track and its two-second report confirmation. Set `continuousSearchTest = false` to restore the earlier hold-after-acquisition policy; this does not change the separately configured pulse window or steps. `p <us>` still pauses automatic motion, and `a` resumes the chosen mode. Camera communication failures still hold the command.
+
+The wider range was explicitly requested for testing. Test with unobstructed mechanics; these commands do not establish actual camera yaw or full rated travel. Physical servo movement is still unverified.
+
 ## Wiring
 
 Use GPIO labels, not physical header row numbers. Make connections with power off.
@@ -52,7 +60,7 @@ The user identifies the installed servo as **DMS-MG90-A**, with a nominal **5 V*
 
 The earlier guide applied DFRobot's four-wire SER0046 analog-feedback description too broadly. There is no reported brown wire in this user's unit; no separate feedback wire or feedback capability is assumed. The earlier brown-feedback discussion must not be used to reinterpret the user's three wires. [Manufacturer reference for the red/black/white base roles and the distinct documented feedback version](https://www.dfrobot.com/product-1970.html).
 
-For the catalogued SER0046 feedback version the published supply range is 4.8-6 V, neutral command 1500 us and rated command range 500-2500 us. Those specifications and full travel do not establish the user's actual angle mapping. Keep the existing **1300-1700 us** test window and the reported 5 V supply while identifying/testing the unit.
+For the catalogued SER0046 feedback version the published supply range is 4.8-6 V, neutral command 1500 us and rated command range 500-2500 us. Those specifications and full travel do not establish the user's actual angle mapping. The current **500-2000 us** test window was explicitly requested by the user. Keep the reported 5 V supply, check mechanical clearance, and measure the actual pulse/yaw relationship before navigation calibration.
 
 The user's latest manual test reports both 1300 and 1700 us with active LEDC feedback and no visible movement, including a reported direct GPIO27 test. This does not establish a connector waveform or a defective servo. Check actual red/black/white connections and measure supply voltage at red/black while commands change. Ask what produces the nominal 5 V and whether it has been measured at the servo; software PWM status cannot establish external power integrity.
 
@@ -75,14 +83,14 @@ The firmware starts GPS and RTC/IMU checks before connecting to HuskyLens. If Hu
 | `d` | Request a complete compact status snapshot |
 | `v` | Toggle detailed raw diagnostics on/off |
 | `p 1500` | Hold the servo at 1500 us; disable automatic movement |
-| `p 1300`, `p 1700` | Hold another command within the existing narrow window |
+| `p 500`, `p 2000` | Hold another command within the requested test window |
 | `a` | Resume automatic mode |
 | `s` | Explicitly restart scanning |
 | `c 300` | Calibrate the width model at a measured 300 cm |
 | `r` | Clear distance calibration |
 | `t` | Manually resynchronize the DS3231 from fresh GPS UTC; verify readback |
 
-Manual pulse commands outside **1300-1700 us** are refused. Both `p1300` and `p 1300` work, with leading/trailing whitespace and uppercase command letters accepted. The acknowledgement includes the GPIO and PWM-write result; an unknown command is echoed in brackets so input mistakes are visible. This remains a working command window, not a verified full 270-degree range. Startup still commands 1500 us and then searches until first acquisition. Calibration values set through commands remain in RAM unless copied into the configuration.
+Manual pulse commands outside **500-2000 us** are refused. Both `p1300` and `p 1300` work, with leading/trailing whitespace and uppercase command letters accepted. The acknowledgement includes the GPIO and PWM-write result; an unknown command is echoed in brackets so input mistakes are visible. This remains a working command window, not a verified full 270-degree range. Startup commands 1500 us and then runs the requested continuous search/follow test. Calibration values set through commands remain in RAM unless copied into the configuration.
 
 ## Test in this order
 
@@ -104,7 +112,7 @@ GPS date/time is UTC. Zero/malformed NMEA dates such as `2000-00-00` are now tre
 
 ### 2. Tracking and range
 
-Show learned ID 1. Check that the selected box center moves toward x=160. Tracking commands change by **3 us per valid update**, nominally every 40 ms; this is not 3 degrees or a calibrated mechanical speed. Stop inside +/-15 px; resume beyond +/-22 px. After first acquisition, loss holds the last command indefinitely. Only reset or `s` starts another search.
+Show learned ID 1. Check that the selected box center moves toward x=160. Tracking commands change by **5 us per valid update**, nominally every 40 ms; this is not 3 degrees or a calibrated mechanical speed. Stop inside +/-15 px; resume beyond +/-22 px. In the default continuous-search test, a missing target immediately resumes scanning. With `continuousSearchTest = false`, loss after first acquisition instead holds the last command until the target returns or search is explicitly restarted.
 
 The status contains box width/height, filtered center, pixel error, servo pulse, smoothed width, estimated range and navigation gate. Spatial box matching reduces switches between detections but cannot prove the identity of two overlapping/crossing people of the same learned class. Person mode uses **width only**, averaged over five observations. Left/right clipping invalidates width.
 
@@ -112,7 +120,7 @@ At a measured 3.0 m, wait for a stable, centered, horizontally unclipped target 
 
 ### 3. Camera yaw and chassis heading
 
-Use manual hold commands to measure camera yaw relative to the chassis at two pulse values within 1300-1700 us. Right/clockwise is positive and straight ahead is zero. Enter measured pulse/yaw pairs and set `SERVO_YAW_CALIBRATED` in `person_navigation_config.h`.
+Use manual hold commands to measure camera yaw relative to the chassis at two pulse values within 500-2000 us. Right/clockwise is positive and straight ahead is zero. Enter measured pulse/yaw pairs and set `SERVO_YAW_CALIBRATED` in `person_navigation_config.h`.
 
 The user reports the installed sensor's **+Y forward and +X right**; verify that +Z points up. With the standard level ENU rotation-vector convention, the expected starting `HEADING_SIGN` is now -1 and the mounting offset remains zero. These are provisional, not measured calibration. Verify north/east/south/west on the actual mounted IMU, adjust sign/offset as necessary, and apply the true-north correction. Mounting arrows describe the chassis axes, not a permanent geographic heading. Raw IMU yaw is not automatically a compass bearing. Set `TRUE_NORTH_HEADING_CALIBRATED` only after that measurement. Send `a` to return to automatic centering.
 

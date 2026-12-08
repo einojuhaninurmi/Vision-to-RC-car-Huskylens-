@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-08 - Requested continuous search/follow motion test
+
+- Applied the user's explicit 500-2000 us pulse window and 5 us increments for both search and tracking. Kept GPIO27, 1500 us startup, 40 ms update interval, one-second endpoint pause and 15/22 px centering hysteresis.
+- Enabled `continuousSearchTest`: scan while ID 1 is absent, follow while visible, and resume scanning immediately on loss. Release the old spatial box association when search resumes so it does not block reacquisition.
+- Retained manual hold with `p`, automatic resume with `a`, explicit restart with `s`, and held PWM during camera communication failures. Setting the test flag false restores the earlier hold-after-acquisition policy.
+- Made help/manual bounds and compact status reflect the actual pulse range, step sizes and test flag. Reacquisition after a search starts a new report-confirmation track; the report wire format is unchanged.
+- Updated the bench and install instructions. GPS, clock, IMU, LoRa and drive behavior were not changed.
+- Validation: combined and camera-only source syntax passed against installed Espressif Arduino-ESP32 4.0.0 (LEDC pin API) and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 (LEDC channel API). Full firmware generation remains blocked by the known local esptool DLL extraction issue. The new motion test is not uploaded or physically verified by the assistant.
+
+
 ## 2026-12-08 - Correct servo identification to the reported three-wire unit
 
 - The user explicitly confirms only three servo wires. The prior application of a four-wire SER0046 feedback pinout from the model name was not justified for this physical unit.

@@ -1,6 +1,6 @@
 # AprilTag-only camera bench (mode 0)
 
-The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes now use the user-confirmed servo GPIO27 and support manual hold commands. The table below records the originally inspected source, not the current combined configuration.
+The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes use GPIO27 and manual hold commands. The latest requested test enables `continuousSearchTest = true`, 500-2000 us and 5 us search/tracking steps. Set that flag false for the earlier hold-after-acquisition policy. The table below records the originally inspected source, not the current combined configuration.
 
 The new [target-report gate](target-reports.md) measures continuous observations without pausing camera processing. Position reports require at least two seconds and a valid current navigation estimate. AprilTag-only mode only displays confirmation status; no LoRa transport has been added.
 
@@ -34,52 +34,44 @@ setServoPulse(pulseUs + followDirection * direction * stepUs);
 
 Although `followStepUs = 3` had been added, that expression still used `stepUs = 2`. The working sketch now uses `followStepUs` in this expression. Its search branch still uses `stepUs`.
 
-The source pulse interval, `500-2000 us`, is wider than the earlier `1300-1700 us` interval described in the project history, and it is asymmetric around the `1500 us` startup command. Neither interval establishes the servo's rated endpoints or a physical 270-degree mapping. The working copy returns to the earlier narrower interval while the servo remains unidentified.
+The source pulse interval, `500-2000 us`, is wider than the earlier `1300-1700 us` interval described in the project history, and it is asymmetric around the `1500 us` startup command. Neither interval establishes the servo's rated endpoints or a physical 270-degree mapping. The earlier working copy returned to 1300-1700 us. The user has now explicitly requested 500-2000 us for continuous search/follow testing; physical clearance and angle mapping are still to be verified.
 
 An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspected under the OneDrive `sähköpaja` folder. It uses `ESP32Servo`, object recognition, continuous-rotation-style speed commands, and estimated motion steps. It is a different implementation and was not selected as the active baseline.
 
 ## Current behavior
 
-1. On startup, initialize 50 Hz PWM and command `1500 us`.
-2. Start I2C on GPIO21/GPIO22, connect to HuskyLens, and select Tag Recognition in mode 0. Camera connection failures now hold the servo and retry once per second; mode 1 continues independent sensor diagnostics.
-3. Attempt a camera update every `40 ms` or later if a request takes longer.
-4. Before the first tag sighting, search immediately in `2 us` increments. Pause for `1000 ms` at each configured endpoint and reverse.
-5. Read every returned block for learned ID 1. Reject invalid coordinates and boxes smaller than 6 pixels. When acquiring a target, choose the largest eligible box.
-6. During an established lock, choose the compatible box closest to the previous center, rather than switching to whichever box is first or largest. A compatible box has the same ID, a center no more than 80 pixels from the previous center, and width/height between half and twice the previous dimensions.
-7. Smooth the horizontal center with `filteredX += 0.35 * (rawX - filteredX)`, then compute `errorPx = filteredX - 160`. Initialize the filter directly on acquisition and reset it to the fresh measurement after a detection gap longer than 250 ms.
-8. On first acquisition, correct until the filtered center enters `145 <= filteredX <= 175` (+/-15 px), then hold the pulse command. After settling, resume only beyond +/-22 px. This hysteresis prevents small box jitter from repeatedly restarting motion. Active correction uses exactly `3 us` per valid update, except for a smaller final step at a pulse limit. Search uses `2 us` increments.
-9. After the first acquisition, a missing or rejected block holds the last servo command indefinitely. After `5000 ms`, release only the stale spatial association gate so a returning learned ID 1 can be selected elsewhere in the image. Never restart scanning from this timeout. Search is allowed only before the first acquisition, after a board reset, or after an explicit `s` command.
-10. If an I2C request fails, return without updating motion. PWM holds the previous command, distance is not reported, and calibration is refused. Repeated failures keep holding rather than triggering search.
-11. With raw diagnostics enabled by `v`, report the raw box's left/top/width/height in pixels, area in square pixels, filtered center, centering error, servo command, and available range information every 500 ms. The default is now a compact status panel every two seconds, requested immediately with `d`. Missing-target `HOLD` and `SEARCH` messages contain no stale range. A visible box in the 15-22 px hysteresis zone can report `HOLD` with fresh geometry and range.
+1. Start 50 Hz PWM on GPIO27 at 1500 us. Keep every command within the user-requested 500-2000 us window.
+2. Connect to HuskyLens on SDA21/SCL22. Combined mode uses learned Object Recognition ID 1; mode 0 uses AprilTag ID 1.
+3. Attempt updates at nominal 40 ms intervals. Search and tracking each change the pulse by 5 us, except for a smaller clamped endpoint step.
+4. With the default `continuousSearchTest = true`, scan whenever no eligible ID-1 box is visible. Sweep between the configured limits with the existing one-second pause at each endpoint.
+5. On acquisition choose the largest valid ID-1 box, then prefer the nearest compatible box while it remains visible. Keep the existing size/position gate and 0.35 center smoothing.
+6. Replace search motion with centering corrections while the target is visible. Stop correcting inside +/-15 px; resume beyond +/-22 px. Only one selected box commands the servo per update.
+7. If the target disappears in continuous-test mode, release the old box association, reset the track report gate and resume search immediately. A later acquisition starts a new track/confirmation period.
+8. With `continuousSearchTest = false`, retain the earlier behavior: scan only before first acquisition or after `s`; missing targets then hold indefinitely, and the five-second timeout releases spatial association only.
+9. `p <us>` overrides either mode with manual hold. `a` resumes the selected automatic policy. `s` exits manual hold and restarts search explicitly.
+10. Camera communication failure holds the previous pulse in both policies. Sensor status continues, with a connection retry once per second.
+11. The two-second compact panel shows the selected policy, limits, step sizes, target state and software PWM feedback. `v` enables the detailed box/range logs. Software PWM feedback does not measure physical servo movement.
 
-Manual `p <us>` commands hold a pulse within 1300-1700 us until `a` resumes automatic mode. `s` clears manual hold and explicitly restarts scanning. These commands do not change the servo model or full-range calibration.
+### Current motion settings
 
-### Tracking parameters
+| Parameter | Value |
+| --- | --- |
+| `continuousSearchTest` | `true` |
+| `minPulseUs` / `maxPulseUs` | `500` / `2000` |
+| `centerPulseUs` | `1500` |
+| `stepUs` / `followStepUs` | `5` / `5` |
+| `stepIntervalMs` | `40` |
+| `endPauseMs` | `1000` |
+| Stop / resume bands | +/-15 / +/-22 px |
+| `followDirection` | `-1` |
 
-| Parameter | Value | Purpose |
-| --- | --- | --- |
-| `followStepUs` | `3` | Fixed tracking command increment, independent of pixel error magnitude |
-| `stepUs` | `2` | Search command increment |
-| `deadbandPx` | `15` | Stop active centering inside this band |
-| `resumeDeadbandPx` | `22` | Restart only beyond this band after settling |
-| `lostWaitMs` | `5000` | Expire spatial association, without restarting search |
-| `filterResetGapMs` | `250` | Reset stale center smoothing after a detection gap |
-| `minimumBoxSizePx` | `6` | Reject tiny or malformed detections |
-| `associationMaxJumpPx` | `80` | Maximum center displacement accepted while locked |
-| `centerFilterAlpha` | `0.35` | Smooth horizontal measurement noise |
-| `sizeFilterAlpha` | `0.25` | Smooth box height for range estimation |
-| `calibrationMinFrames` | `5` | Consecutive centered, fully visible updates before calibration |
-| `calibrationMaxAgeMs` | `250` | Maximum age of the measurement used for calibration |
+Five microseconds is a pulse-command increment, not a physical angular speed. At 50 Hz and 14-bit PWM, the output pulse is quantized by about 1.22 us. The requested interval is not a measured 270-degree mapping.
 
-The 3 us value is a **pulse command increment**, with at most about 25 updates per second at the nominal 40 ms interval. It is not 3 degrees, 3 degrees/second, or a calibrated mechanical speed. At 50 Hz and 14-bit resolution, PWM duty quantization is about 1.22 us, so the physical pulse increments are quantized. The original PWM configuration is retained.
-
-Spatial association reduces accidental switches but cannot guarantee the identity of two overlapping or crossing identical tags. Only one selected box commands the servo in any update. This bench controls horizontal pan with one servo; vertical box coordinates are diagnostic information.
-
-`followDirection = -1` means a tag to the right of center decreases the pulse, and a tag to the left increases it. Whether that produces the correct physical camera motion depends on the servo and mounting. Confirm that the image error decreases during the bench test.
+`followDirection = -1` decreases the pulse for a target to the right of image center. Verify that actual camera motion reduces the pixel error. Spatial box matching cannot prove the identity of overlapping/crossing objects with the same learned ID.
 
 ## Bench-test procedure
 
-1. Identify the servo model and check its supply rating and pulse specifications. Check the linkage clearance and the configured `1300-1700 us` window against those limits before applying motion.
+1. Identify the servo model and check its supply rating and pulse specifications. Check the linkage clearance and the requested `500-2000 us` test window against those limits before applying motion.
 2. Keep the drive system outside this test. Connect the HuskyLens I2C lines and the separately powered servo with a common ground, as recorded in [hardware.md](hardware.md).
 3. Compile the active sketch, upload when the hardware is ready, and open Serial Monitor at `115200`.
 4. Confirm HuskyLens is in I2C mode and that the AprilTag has been learned as ID 1. Observe the startup position and initial search.

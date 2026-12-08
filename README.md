@@ -4,7 +4,7 @@ An ESP32 robot car project with planned DualShock 4 control over LoRa and a sepa
 
 **Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is now **GPIO27**; GPS receives on **GPIO26**, with GPS RXD left disconnected.
 
-The current version keeps one spatially consistent target, smooths its pixel center, and uses fixed **3 us tracking increments**. After the first acquisition it holds position through detection gaps, without automatically scanning again. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
+The current requested motion test scans whenever learned ID 1 is missing and follows it when visible. Both search and tracking use fixed **5 us increments** within **500-2000 us**. `continuousSearchTest = true` enables this repeated search/follow test; set it false for the earlier hold-after-acquisition policy. While a target is visible, the firmware keeps one spatially consistent box and smooths its center. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
 
 ## Controller separation
 
@@ -31,17 +31,17 @@ The original AprilTag sketch was found in an **unsaved Arduino IDE temporary fol
 | Setting | Original file | Working camera sketch |
 | --- | --- | --- |
 | Tracking direction, `followDirection` | `-1` | `-1` |
-| Declared tracking step, `followStepUs` | `3 us`, unused | `3 us`, used for tracking |
-| Effective tracking step | `2 us`, through `stepUs` | `3 us` |
-| Search step, `stepUs` | `2 us` | `2 us` |
-| Minimum pulse, `minPulseUs` | `500 us` | `1300 us` |
-| Maximum pulse, `maxPulseUs` | `2000 us` | `1700 us` |
+| Declared tracking step, `followStepUs` | `3 us`, unused | `5 us`, used for tracking |
+| Effective tracking step | `2 us`, through `stepUs` | `5 us` |
+| Search step, `stepUs` | `2 us` | `5 us` |
+| Minimum pulse, `minPulseUs` | `500 us` | `500 us` |
+| Maximum pulse, `maxPulseUs` | `2000 us` | `2000 us` |
 | Startup pulse, `centerPulseUs` | `1500 us` | `1500 us` |
 | Update interval | `40 ms` | `40 ms` |
-| Search after a target has been found | Automatic after loss timeout | Explicit `s` command or board reset only |
+| Search after a target has been found | Automatic after loss timeout | Immediate on missing target in the requested continuous-search test |
 | Centering stop / resume bands | `15 px` / `15 px` | `15 px` / `22 px` |
 
-The working range restores the narrower values from the project history. **The servo model, rated supply voltage, pulse limits, and physical travel remain unverified.** These values do not establish a safe full range or a pulse-to-angle calibration. `1500 us` is the configured startup position; its physical angle is unknown.
+The **500-2000 us** range is explicitly requested by the user for this motion test. The user reports a three-wire DMS-MG90-A and a 5 V switching supply. Actual connector signals, loaded supply voltage, mechanical clearance and pulse-to-angle mapping remain unverified. `1500 us` is the configured startup position; its physical angle is unknown.
 
 ## Project layout
 

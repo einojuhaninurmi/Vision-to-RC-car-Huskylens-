@@ -6,8 +6,8 @@
  * Default: learned Object Recognition ID 1 with GPS, DS3231 and BNO085 diagnostics.
  * Set ENABLE_PERSON_GEOLOCATION to 0 for the earlier AprilTag-only bench.
  *
- * The servo model and pulse-to-angle mapping are still unknown. The working
- * pulse window comes from the earlier narrow bench settings, not a datasheet.
+ * The user reports a three-wire DMS-MG90-A; physical angle mapping is unmeasured.
+ * The 500-2000 us window and 5 us steps are explicitly requested bench settings.
  * See docs/camera-bench.md before changing the range or testing motion.
  */
 
@@ -45,11 +45,14 @@ constexpr int pwmChannel = 0;  // Used by Arduino-ESP32 2.x.
 constexpr int pwmBits = 14;
 
 // Working pulse window. Verify the servo's model-specific limits separately.
-constexpr int minPulseUs = 1300;
-constexpr int maxPulseUs = 1700;
+constexpr int minPulseUs = 500;
+constexpr int maxPulseUs = 2000;
 constexpr int centerPulseUs = 1500;
-constexpr int stepUs = 2;        // Search increment.
-constexpr int followStepUs = 3;  // Tracking increment.
+constexpr int stepUs = 5;        // Search increment.
+constexpr int followStepUs = 5;  // Tracking increment.
+
+// Requested motion test. Set false to restore hold-after-acquisition on target loss.
+constexpr bool continuousSearchTest = true;
 
 // Image coordinates and mounting-dependent tracking direction.
 constexpr int tagId = 1;
@@ -74,7 +77,7 @@ constexpr uint32_t calibrationMaxAgeMs = 250;
 // Motion timing, in milliseconds.
 constexpr uint32_t stepIntervalMs = 40;
 constexpr uint32_t endPauseMs = 1000;
-constexpr uint32_t lostWaitMs = 5000;  // Expire the spatial gate, never restart search.
+constexpr uint32_t lostWaitMs = 5000;  // Spatial timeout in the earlier hold mode.
 constexpr uint32_t filterResetGapMs = 250;
 
 int pulseUs = centerPulseUs;
@@ -119,6 +122,11 @@ uint32_t lastServoChangeAt = 0;
 bool servoCommandWritten = false;
 #endif
 
+// Search policy is shared by the motion branch and both status displays.
+bool searchAllowed() {
+  return !manualServoHold && (continuousSearchTest || !targetSeenBefore);
+}
+
 // Every motion command is clamped to the configured working window.
 void setServoPulse(int requestedUs) {
 #if ENABLE_PERSON_GEOLOCATION
@@ -159,12 +167,16 @@ void sweep(uint32_t now) {
 void printHelp() {
   Serial.println("Commands: c <cm> = calibrate current target at a measured distance;");
   Serial.println("          r = clear distance calibration; s = restart search; ? = help.");
-  Serial.println("          p <us> = manual hold (1300..1700); a = resume automatic mode.");
+  Serial.printf("          p <us> = manual hold (%d..%d); a = resume automatic mode.\n",
+                minPulseUs, maxPulseUs);
 #if ENABLE_PERSON_GEOLOCATION
   Serial.println("          t = set DS3231 from fresh GPS UTC; d = status; v = raw diagnostics.");
 #endif
-  Serial.println("After acquisition, loss holds position until the target is visible again.");
-  Serial.println("Tracking uses 3 us command steps at a nominal 40 ms interval.");
+  Serial.println(continuousSearchTest
+                     ? "Continuous search test ON: scan when ID 1 is missing; follow when visible."
+                     : "Search test OFF: after acquisition, target loss holds position.");
+  Serial.printf("Search step=%d us; tracking step=%d us; nominal update=40 ms.\n",
+                stepUs, followStepUs);
   Serial.println("Target reports need 2 s continuous detection and a valid calibrated position.");
 }
 
@@ -253,7 +265,7 @@ void handleSerialLine(uint32_t now) {
       ++end;
     }
     if (*end != '\0' || requested < minPulseUs || requested > maxPulseUs) {
-      Serial.println("Manual pulse refused: use p 1300 through p 1700.");
+      Serial.printf("Manual pulse refused: use p %d through p %d.\n", minPulseUs, maxPulseUs);
       return;
     }
     manualServoHold = true;
@@ -267,7 +279,8 @@ void handleSerialLine(uint32_t now) {
   } else if (serialLength == 1 && serialLine[0] == 'a') {
     manualServoHold = false;
     trackingActive = false;
-    Serial.println("Automatic mode resumed; an acquired target holds through detection loss.");
+    Serial.println(continuousSearchTest ? "Automatic search/follow test resumed."
+                                        : "Automatic hold-after-acquisition mode resumed.");
     return;
 #if ENABLE_PERSON_GEOLOCATION
   } else if (serialLength == 1 && serialLine[0] == 't') {
@@ -424,7 +437,7 @@ void logStatus(uint32_t now) {
   lastLogAt = now;
   if (!targetVisible) {
     const char* state = manualServoHold ? "MANUAL_HOLD" :
-                            (targetSeenBefore ? "HOLD" : "SEARCH");
+                            (searchAllowed() ? "SEARCH" : "HOLD");
     Serial.printf("state=%s servo=%d us\n", state, pulseUs);
     return;
   }
@@ -478,7 +491,7 @@ void printDashboard(uint32_t now) {
                   trackingActive ? "CENTERING" : "HOLDING");
   } else {
     Serial.printf("CAMERA : ID 1 not visible | %s\n",
-                  !targetSeenBefore && !manualServoHold ? "SEARCHING" : "HOLDING POSITION");
+                  searchAllowed() ? "SEARCHING" : "HOLDING POSITION");
   }
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   const double frequency = ledcReadFreq(servoPin);
@@ -489,6 +502,8 @@ void printDashboard(uint32_t now) {
                 servoPin, pulseUs, servoPwmHealthy && frequency > 0 ? "ACTIVE" : "ERROR",
                 frequency, manualServoHold ? "MANUAL" : "AUTO");
   Serial.println("         PWM status is software feedback; physical motion is not measured.");
+  Serial.printf("TEST   : continuous search %s | %d..%d us | scan %d us / follow %d us\n",
+                continuousSearchTest ? "ON" : "OFF", minPulseUs, maxPulseUs, stepUs, followStepUs);
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.printSensors(now);
   if (visible) {
@@ -548,7 +563,7 @@ void setup() {
                 servoPin, personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.begin();
-  Serial.println("Combined bench: Object Recognition, learned ID 1; sensor logs every 1 s.");
+  Serial.println("Combined bench: Object Recognition, learned ID 1; compact status every 2 s.");
 #else
   Serial.println("Camera-only bench: learned AprilTag ID 1.");
 #endif
@@ -600,7 +615,7 @@ void loop() {
     trackingActive = false;
     sizeFilterReady = false;
     stableCalibrationFrames = 0;
-    Serial.println("Spatial lock expired; holding position and waiting for learned ID 1.");
+    Serial.println("Spatial lock expired; old box association released.");
   }
 
   camera::Box selected;
@@ -610,9 +625,15 @@ void loop() {
     targetReportGate.missing();
     trackingActive = false;
     stableCalibrationFrames = 0;
-    // Scan only before the first acquisition (or after an explicit 's' command).
-    // A missing target must never trigger motion after it has already been found.
-    if (!targetSeenBefore && !manualServoHold) {
+    // Test mode resumes search immediately. Manual hold and camera failures still hold PWM.
+    if (searchAllowed()) {
+      if (continuousSearchTest && targetLocked) {
+        targetLocked = false;
+        sizeFilterReady = false;
+        targetReportGate.reset();
+        sweepPaused = false;
+        Serial.println("Target lost; resuming continuous search test.");
+      }
       sweep(frameAt);
     }
   }
