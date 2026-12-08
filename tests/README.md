@@ -13,7 +13,7 @@ Result: eight gate checks and eight Python parser/formatter tests passed. Defaul
 
 ## Optional navigation and telemetry checks
 
-`navigation_math_checks.cpp` checks the production pinhole-width formula, both pixel-angle models, measured 270-degree servo yaw interpolation, bearing normalization, cardinal local-coordinate offsets, longitude wrapping and invalid inputs through 31 compile-time assertions. Together with the camera checks, there are **82** C++ assertions. The installed Espressif GCC evaluates the trigonometric constant expressions used here.
+`navigation_math_checks.cpp` checks the production pinhole-width formula, both pixel-angle models, measured 270-degree servo yaw interpolation, bearing normalization, cardinal local-coordinate offsets, longitude wrapping and invalid inputs through 41 compile-time assertions, including ten UTC calendar validity regressions. Together with the camera checks, there are **92** C++ assertions. The installed Espressif GCC evaluates the trigonometric constant expressions used here.
 
 ```powershell
 xtensa-esp32-elf-g++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/camera_geometry_checks.cpp tests/navigation_math_checks.cpp

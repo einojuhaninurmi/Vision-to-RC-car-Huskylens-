@@ -81,7 +81,7 @@ The BNO085 breakout is now user-confirmed Adafruit. The RTC board variant and Aa
 
    Verify NMEA reception and a valid fix with a clear sky view. Serial Monitor stays at 115200 baud. The GPS UART speed and USB monitor speed are separate settings.
 3. Wire and test BNO085 SPI, including mode straps, INT, reset, and common ground. Mount it rigidly on the chassis and verify orientation changes when the car rotates, independent of servo movement.
-4. If the RTC model is confirmed, attach it to the shield I2C port and verify its SDA21/SCL22 routing. DS3231 status/time is now printed every second. GPS fixes directly supply position; RTC time is not required for projection. Send `t` only when you want to set the RTC from fresh GPS UTC.
+4. If the RTC model is confirmed, attach it to the shield I2C port and verify its SDA21/SCL22 routing. DS3231 status/time appears in the compact two-second panel; `v` enables one-second raw diagnostics. GPS fixes directly supply position; RTC time is not required for projection. Send `t` only when you want to set the RTC from fresh GPS UTC.
 5. Install the Arduino libraries used by the optional mode: **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**.
 6. Download the entire `firmware/camera_bench` folder, verify `ENABLE_PERSON_GEOLOCATION` is **1** (the new default) in `camera_bench.ino`, and use Verify before uploading. This selects `ALGORITHM_OBJECT_RECOGNITION`, so teach the intended person category/target as learned ID 1 in that algorithm. An AprilTag learned in another algorithm is not the same training.
 
