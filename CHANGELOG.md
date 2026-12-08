@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08 - Reported DMS-MG90-A servo and model-specific wiring
+
+- User identifies DMS-MG90-A and a nominal 5 V separate supply. Manual 1300/1700 us commands and active LEDC feedback are reported without visible movement, including a reported direct GPIO27 test.
+- Checked DFRobot SER0046 documentation: red supply, black ground, white PWM input and brown analog feedback. Added the explicit wiring to the bench guide; brown is not the ground wire for this product.
+- Recorded the published 4.8-6 V supply and 500-2500 us rated command range without widening the existing 1300-1700 us bench limits. Actual angle mapping, connector wiring and supply under load remain unverified.
+- Recorded analog feedback as a possible later camera-angle input. It remains disconnected and no feedback-reading code was added. This is a documentation change; no new tests were needed.
+
+
 ## 2026-12-08 - Automatic GPS clock setting and reported chassis axes
 
 - Enabled one verified GPS-UTC-to-DS3231 setting per ESP32 boot, after fresh GPS position and a valid fresh calendar/time are available. Retry failed attempts at most every five seconds; keep `t` for an explicit later synchronization and a config switch for manual-only operation.
