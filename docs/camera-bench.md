@@ -1,6 +1,6 @@
 # AprilTag-only camera bench (mode 0)
 
-The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes use GPIO27 and manual hold commands. The latest requested test enables `continuousSearchTest = true`, 500-2000 us and 5 us search/tracking steps. Set that flag false for the earlier hold-after-acquisition policy. The table below records the originally inspected source, not the current combined configuration.
+The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes use GPIO27 and manual hold commands. The latest requested test enables `continuousSearchTest = true`, 500-2000 us, 5 us search steps and 10 us tracking steps. Set that flag false for the earlier hold-after-acquisition policy. The table below records the originally inspected source, not the current combined configuration.
 
 The new [target-report gate](target-reports.md) measures continuous observations without pausing camera processing. Position reports require at least two seconds and a valid current navigation estimate. AprilTag-only mode only displays confirmation status; no LoRa transport has been added.
 
@@ -42,7 +42,7 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 
 1. Start 50 Hz PWM on GPIO27 at 1500 us. Keep every command within the user-requested 500-2000 us window.
 2. Connect to HuskyLens on SDA21/SCL22. Combined mode uses learned Object Recognition ID 1; mode 0 uses AprilTag ID 1.
-3. Attempt updates at nominal 40 ms intervals. Search and tracking each change the pulse by 5 us, except for a smaller clamped endpoint step.
+3. Attempt updates at nominal 40 ms intervals. Search changes the pulse by 5 us and tracking by 10 us, except for a smaller clamped endpoint step.
 4. With the default `continuousSearchTest = true`, scan whenever no eligible ID-1 box is visible. Sweep between the configured limits with the existing one-second pause at each endpoint.
 5. On acquisition choose the largest valid ID-1 box, then prefer the nearest compatible box while it remains visible. Keep the existing size/position gate and 0.35 center smoothing.
 6. Replace search motion with centering corrections while the target is visible. Stop correcting inside +/-15 px; resume beyond +/-22 px. Only one selected box commands the servo per update.
@@ -59,13 +59,13 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 | `continuousSearchTest` | `true` |
 | `minPulseUs` / `maxPulseUs` | `500` / `2000` |
 | `centerPulseUs` | `1500` |
-| `stepUs` / `followStepUs` | `5` / `5` |
+| `stepUs` / `followStepUs` | `5` / `10` |
 | `stepIntervalMs` | `40` |
 | `endPauseMs` | `1000` |
 | Stop / resume bands | +/-15 / +/-22 px |
 | `followDirection` | `-1` |
 
-Five microseconds is a pulse-command increment, not a physical angular speed. At 50 Hz and 14-bit PWM, the output pulse is quantized by about 1.22 us. The requested interval is not a measured 270-degree mapping.
+The 5 us search and 10 us tracking values are pulse-command increments, not physical angular speeds. At 50 Hz and 14-bit PWM, the output pulse is quantized by about 1.22 us. The requested interval is not a measured 270-degree mapping.
 
 `followDirection = -1` decreases the pulse for a target to the right of image center. Verify that actual camera motion reduces the pixel error. Spatial box matching cannot prove the identity of overlapping/crossing objects with the same learned ID.
 
@@ -124,3 +124,7 @@ For the hold-after-acquisition update, the currently installed board package is 
 | --- | --- | --- | --- |
 | 2026-12-07 | Unknown | Previous imported firmware | User reports upload succeeded and centering works, followed by repeated search/acquisition cycles |
 | Pending | Unknown | Hold after first acquisition, 15/22 px hysteresis, manual search restart | Updated behavior awaits a physical test |
+
+### Confirmed motion observation, 2026-12-08
+
+The user reports that the 500-2000 us search/follow test with 5 us steps now physically moves the servo and tracks the target. The user then requested 10 us tracking while retaining 5 us search. That new setting passed source syntax on both installed ESP32 core packages; it is not yet a physical 10 us result. The posted log still shows GPS without a fix, IMU unavailable and RTC waiting for GPS UTC.

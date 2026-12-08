@@ -10,11 +10,11 @@ The user confirmed **servo signal GPIO27** and no other changes to the previousl
 
 ## Current requested motion test
 
-`continuousSearchTest = true` in `camera_bench.ino` now makes the camera servo scan whenever ID 1 is missing, follow while it is visible, and immediately resume scanning when it disappears. Both `stepUs` and `followStepUs` are **5 us**, with limits **500-2000 us**, a 1500 us startup command, nominal 40 ms updates and the existing one-second endpoint pause. GPIO27 remains the servo output.
+`continuousSearchTest = true` in `camera_bench.ino` now makes the camera servo scan whenever ID 1 is missing, follow while it is visible, and immediately resume scanning when it disappears. `stepUs` remains **5 us** and `followStepUs` is now **10 us**, with limits **500-2000 us**, a 1500 us startup command, nominal 40 ms updates and the existing one-second endpoint pause. GPIO27 remains the servo output.
 
 Search releases the old box association so a new ID-1 detection is not excluded by the previous box position. Reacquisition starts a new track and its two-second report confirmation. Set `continuousSearchTest = false` to restore the earlier hold-after-acquisition policy; this does not change the separately configured pulse window or steps. `p <us>` still pauses automatic motion, and `a` resumes the chosen mode. Camera communication failures still hold the command.
 
-The wider range was explicitly requested for testing. Test with unobstructed mechanics; these commands do not establish actual camera yaw or full rated travel. Physical servo movement is still unverified.
+The wider range was explicitly requested for testing. Test with unobstructed mechanics; these commands do not establish actual camera yaw or full rated travel. The user has confirmed physical servo motion and tracking with the previous 5 us tracking setting. The new 10 us tracking setting still needs a physical test.
 
 ## Wiring
 
@@ -62,7 +62,7 @@ The earlier guide applied DFRobot's four-wire SER0046 analog-feedback descriptio
 
 For the catalogued SER0046 feedback version the published supply range is 4.8-6 V, neutral command 1500 us and rated command range 500-2500 us. Those specifications and full travel do not establish the user's actual angle mapping. The current **500-2000 us** test window was explicitly requested by the user. Keep the reported 5 V supply, check mechanical clearance, and measure the actual pulse/yaw relationship before navigation calibration.
 
-The user's latest manual test reports both 1300 and 1700 us with active LEDC feedback and no visible movement, including a reported direct GPIO27 test. This does not establish a connector waveform or a defective servo. Check actual red/black/white connections and measure supply voltage at red/black while commands change. Ask what produces the nominal 5 V and whether it has been measured at the servo; software PWM status cannot establish external power integrity.
+An earlier manual test reported 1300/1700 us without visible movement, including a reported direct GPIO27 test. The user subsequently confirmed that the 500-2000 us continuous search/follow test physically works. This does not establish a connector waveform or a defective servo. Check actual red/black/white connections and measure supply voltage at red/black while commands change. Ask what produces the nominal 5 V and whether it has been measured at the servo; software PWM status cannot establish external power integrity.
 
 ## Install and start
 
@@ -112,7 +112,7 @@ GPS date/time is UTC. Zero/malformed NMEA dates such as `2000-00-00` are now tre
 
 ### 2. Tracking and range
 
-Show learned ID 1. Check that the selected box center moves toward x=160. Tracking commands change by **5 us per valid update**, nominally every 40 ms; this is not 3 degrees or a calibrated mechanical speed. Stop inside +/-15 px; resume beyond +/-22 px. In the default continuous-search test, a missing target immediately resumes scanning. With `continuousSearchTest = false`, loss after first acquisition instead holds the last command until the target returns or search is explicitly restarted.
+Show learned ID 1. Check that the selected box center moves toward x=160. Tracking commands now change by **10 us per valid update**, nominally every 40 ms; search remains 5 us. These are pulse-command increments, not a calibrated mechanical speed. Stop inside +/-15 px; resume beyond +/-22 px. In the default continuous-search test, a missing target immediately resumes scanning. With `continuousSearchTest = false`, loss after first acquisition instead holds the last command until the target returns or search is explicitly restarted.
 
 The status contains box width/height, filtered center, pixel error, servo pulse, smoothed width, estimated range and navigation gate. Spatial box matching reduces switches between detections but cannot prove the identity of two overlapping/crossing people of the same learned class. Person mode uses **width only**, averaged over five observations. Left/right clipping invalidates width.
 

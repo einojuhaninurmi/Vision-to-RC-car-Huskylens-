@@ -4,7 +4,9 @@ An ESP32 robot car project with planned DualShock 4 control over LoRa and a sepa
 
 **Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is now **GPIO27**; GPS receives on **GPIO26**, with GPS RXD left disconnected.
 
-The current requested motion test scans whenever learned ID 1 is missing and follows it when visible. Both search and tracking use fixed **5 us increments** within **500-2000 us**. `continuousSearchTest = true` enables this repeated search/follow test; set it false for the earlier hold-after-acquisition policy. While a target is visible, the firmware keeps one spatially consistent box and smooths its center. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
+The current requested motion test scans whenever learned ID 1 is missing and follows it when visible. Search uses fixed **5 us increments** and tracking uses **10 us increments** within **500-2000 us**. `continuousSearchTest = true` enables this repeated search/follow test; set it false for the earlier hold-after-acquisition policy. While a target is visible, the firmware keeps one spatially consistent box and smooths its center. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
+
+The user has now confirmed physical servo motion and tracking with the preceding 5 us tracking setup. The requested 10 us tracking update is source-checked but still awaits a physical test.
 
 ## Controller separation
 
@@ -31,8 +33,8 @@ The original AprilTag sketch was found in an **unsaved Arduino IDE temporary fol
 | Setting | Original file | Working camera sketch |
 | --- | --- | --- |
 | Tracking direction, `followDirection` | `-1` | `-1` |
-| Declared tracking step, `followStepUs` | `3 us`, unused | `5 us`, used for tracking |
-| Effective tracking step | `2 us`, through `stepUs` | `5 us` |
+| Declared tracking step, `followStepUs` | `3 us`, unused | `10 us`, used for tracking |
+| Effective tracking step | `2 us`, through `stepUs` | `10 us` |
 | Search step, `stepUs` | `2 us` | `5 us` |
 | Minimum pulse, `minPulseUs` | `500 us` | `500 us` |
 | Maximum pulse, `maxPulseUs` | `2000 us` | `2000 us` |

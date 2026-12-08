@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08 - Faster tracking after confirmed servo motion
+
+- User confirms that the servo and target following now physically work with the 500-2000 us continuous search/follow test and 5 us steps.
+- Increased only `followStepUs` to 10 us as requested. Search remains `stepUs = 5`; GPIO27, pulse limits, timing and search/follow policy remain unchanged.
+- Updated the current settings and bench observations in the documentation. GPS still has no fix and BNO085 is unavailable in the supplied log; no navigation success is inferred from the servo result.
+- Validation: affected combined source passed syntax checks against Espressif Arduino-ESP32 4.0.0 (LEDC pin API) and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 (LEDC channel API). The new 10 us setting is not physically verified. No new unit tests were needed for this parameter change; the known local esptool failure still prevents a full CLI firmware build.
+
+
 ## 2026-12-08 - Requested continuous search/follow motion test
 
 - Applied the user's explicit 500-2000 us pulse window and 5 us increments for both search and tracking. Kept GPIO27, 1500 us startup, 40 ms update interval, one-second endpoint pause and 15/22 px centering hysteresis.

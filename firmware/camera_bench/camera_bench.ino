@@ -7,7 +7,7 @@
  * Set ENABLE_PERSON_GEOLOCATION to 0 for the earlier AprilTag-only bench.
  *
  * The user reports a three-wire DMS-MG90-A; physical angle mapping is unmeasured.
- * The 500-2000 us window and 5 us steps are explicitly requested bench settings.
+ * Requested bench settings: 500-2000 us, 5 us search and 10 us tracking steps.
  * See docs/camera-bench.md before changing the range or testing motion.
  */
 
@@ -49,7 +49,7 @@ constexpr int minPulseUs = 500;
 constexpr int maxPulseUs = 2000;
 constexpr int centerPulseUs = 1500;
 constexpr int stepUs = 5;        // Search increment.
-constexpr int followStepUs = 5;  // Tracking increment.
+constexpr int followStepUs = 10;  // Tracking increment.
 
 // Requested motion test. Set false to restore hold-after-acquisition on target loss.
 constexpr bool continuousSearchTest = true;
