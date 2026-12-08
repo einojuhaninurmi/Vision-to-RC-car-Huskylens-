@@ -17,6 +17,9 @@
 
 ## 2. LoRa link
 
+- [ ] Select the controller topology described in [system-architecture.md](system-architecture.md): three ESP32 boards with two radios plus local UART, or three radio nodes.
+- [ ] Keep camera/navigation, drive-motor control and PS4 remote input in separate firmware roles.
+
 - [ ] Repeat the known single-module UART test on both boards/modules.
 - [ ] Confirm bidirectional packets over the air between the two Grove 433 MHz radios.
 - [ ] Measure packet timing and loss before using the link for vehicle motion.

@@ -20,7 +20,9 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 
 | Component | Intended role | Current evidence |
 | --- | --- | --- |
-| Second ESP32 | Handheld transmitter/controller | Planned two-board architecture |
+| Vision ESP32 on car | Camera/navigation assembly | Existing active sketch; no drive-motor outputs |
+| Drive ESP32 on car | L298N/motors and vehicle LoRa endpoint | Separate board/firmware proposed |
+| Remote ESP32 with operator | PS4/Bluetooth and remote LoRa endpoint | Original remote-control role; separate firmware still planned |
 | PS4 DualShock 4 | Driver input over Bluetooth | Bluepad32 planned; connection not confirmed here |
 | Two Seeed Grove LoRa Radio 433 MHz modules | Control packets between ESP32 boards | One module returned `0x12` in a UART test; two-module radio link unconfirmed |
 | L298N and motors | Vehicle drive | Outside the camera bench sketch |
@@ -38,3 +40,7 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 - Observed response: `0x12` from one module.
 
 This response is a historical observation. It does not by itself establish an over-the-air link, packet reliability, or successful control between two ESP32 boards. The default camera mode includes no LoRa, Bluetooth or motor control and initializes no navigation sensors. Optional BNO085/GPS support is disabled behind `ENABLE_PERSON_GEOLOCATION`; see the [complete navigation wiring plan](navigation-wiring.md). The user also reports a High Accuracy Pi RTC; its DS3231 board identity and power wiring need confirmation.
+
+## Separate controller roles
+
+The proposed vision/drive separation preserves the original handheld PS4/LoRa remote by using three ESP32 boards total. Two LoRa modules suffice when drive and vision exchange local data over UART; giving vision its own LoRa endpoint requires a third radio. The topology remains to be selected. See [system-architecture.md](system-architecture.md) for the diagram, proposed local UART pins, message ownership and current implementation status.

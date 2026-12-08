@@ -4,7 +4,8 @@
 - Read `README.md`, `docs/camera-bench.md`, and the active `.ino` before changing camera behavior.
 - Use `firmware/camera_bench/camera_bench.ino` as the active camera test. Keep its folder name and sketch name identical for Arduino IDE.
 - Preserve the source snapshot under `archive/2026-12-07/` unchanged. Record meaningful changes in `CHANGELOG.md`.
-- Keep camera bench work focused. Add transmitter and vehicle integration only as their milestones are reached.
+- Keep camera bench work focused. Do not put L298N drive-motor outputs in the camera/navigation sketch. Use separate remote and drive firmwares as those milestones are reached.
+- Read `docs/system-architecture.md` before radio or inter-board integration. Its three-ESP32/two-radio UART topology is a proposal; confirm the topology before implementing inter-board links.
 - Preserve the narrower working pulse range until the servo model, documented pulse limits, and mechanical clearances have been established. Do not infer a 270-degree pulse mapping from the advertised travel alone.
 - Keep search and tracking steps separate: `stepUs` controls search; `followStepUs` controls tracking.
 - Retain the Arduino-ESP32 2.x/3.x LEDC branches. State which branch was actually compiled.

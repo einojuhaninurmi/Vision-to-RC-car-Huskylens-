@@ -12,6 +12,10 @@
 
 The default camera build remains the AprilTag bench with hold-after-acquisition. Person geolocation is an optional mode, disabled until wiring and calibration are ready. The projection produces **estimated** coordinates, not ground-truth person positions.
 
+## Controller separation
+
+This wiring guide belongs to the **dedicated camera/navigation ESP32**, not the drive-motor controller. The camera firmware has no L298N outputs. The proposed split and the original PS4 remote imply three ESP32 boards; the radio/UART alternatives are described in [system-architecture.md](system-architecture.md). GPS remains on this board's UART2 GPIO26/27. GPIO16/17 is reserved for its future local drive-board UART or its own radio, depending on the selected topology.
+
 ## Proposed signal wiring
 
 All GPIO numbers below refer to ESP32 labels, not physical header row numbers. [Espressif's DevKit pin reference](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) documents these signals; check the header layout of your exact DevKit.
@@ -32,7 +36,7 @@ All GPIO numbers below refer to ESP32 labels, not physical header row numbers. [
 | DS3231 RTC SDA | GPIO21 | Same I2C bus as HuskyLens |
 | DS3231 RTC SCL | GPIO22 | Same I2C bus as HuskyLens |
 | Grounds | Common GND | ESP32, sensors, GPS, RTC and servo supply |
-| Grove LoRa ESP32 RX / TX | GPIO16 / GPIO17 | Reserved; no LoRa firmware added here |
+| Reserved UART1 RX / TX | GPIO16 / GPIO17 | Proposed vision-to-drive UART, or vision LoRa if that topology is selected; neither is implemented |
 
 For the **Adafruit-style BNO085 pin names**, SPI uses SCL as SCK, SDA as MISO and DI as MOSI; P0 and P1 must both be high at startup. INT and RST are required for stable SPI operation. Other breakouts can expose different labels/jumpers: verify their schematic before applying this mapping. [Adafruit SPI wiring](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/arduino#spi-wiring), [mode-selection table](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/pinouts).
 

@@ -6,6 +6,10 @@ An ESP32 robot car project with planned DualShock 4 control over LoRa and a sepa
 
 The current version keeps one spatially consistent target, smooths its pixel center, and uses fixed **3 us tracking increments**. After the first acquisition it holds position through detection gaps, without automatically scanning again. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and a relative range estimate. Send `c 100` with a newline while the target is centered at a measured 100 cm to enable an approximate centimeter estimate. See [distance estimation](docs/distance-estimation.md).
 
+## Controller separation
+
+The current camera/navigation firmware contains **no drive-motor, PS4 or LoRa control** and can stay on its own ESP32. A proposed split keeps a separate drive ESP32 on the car and the original PS4/LoRa remote ESP32 with the operator: **three ESP32 boards total**. The existing two radios can link remote and drive, while the two car boards exchange data over a short UART cable. See the [architecture diagram and alternatives](docs/system-architecture.md); the topology is not yet selected or implemented.
+
 ## Start here
 
 Open [`firmware/camera_bench/camera_bench.ino`](firmware/camera_bench/camera_bench.ino) in Arduino IDE. This is the working sketch for further camera tests.
@@ -52,6 +56,7 @@ esp32-robot-car/
   docs/
     camera-bench.md                Inspection, behavior, and test procedure
     hardware.md                    Wiring and unresolved hardware details
+    system-architecture.md         Separate vision/drive/remote roles and link options
     install-in-arduino.md           Arduino IDE installation and upload steps
     roadmap.md                     Progress and later integration milestones
     distance-estimation.md          Calibration and range limitations

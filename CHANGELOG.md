@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08 - Separate vision, drive and remote architecture
+
+- Verified that the active camera sketch has no drive-motor, PS4 or LoRa control.
+- Documented a dedicated vision/navigation ESP32 and a separate drive ESP32 on the car while preserving the original PS4 remote ESP32 role.
+- Proposed a three-ESP32/two-radio topology with a local car-board UART; documented the alternative with three radios and the two-board Bluetooth-only control tradeoff. Topology selection and inter-board firmware remain pending.
+- Clarified GPIO16/17 as a future local-UART or radio reservation on the vision board, kept its GPS on GPIO26/27, and assigned motor-stop responsibility to the drive controller.
+- Updated project guidance and documentation only. No firmware, pin configuration, radio behavior or motor outputs changed; no new tests were needed for this documentation change.
+
 ## 2026-12-07 - Optional calibrated person geolocation and wiring plan
 
 - Confirmed the user intends to keep the 270-degree servo. Read the supplied GPS Arduino sketch and Python converter; confirmed 9600-baud UART2 on GPIO16/17 in the old sketch and a two-field/three-field CSV mismatch.
