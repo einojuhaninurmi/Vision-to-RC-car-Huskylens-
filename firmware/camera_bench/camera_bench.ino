@@ -22,6 +22,7 @@
 #include <stdlib.h>
 
 #include "camera_geometry.h"
+#include "stable_target_gate.h"
 
 // Keep 0 for the existing AprilTag bench. Set 1 only after wiring/calibration in docs/navigation-wiring.md.
 #ifndef ENABLE_PERSON_GEOLOCATION
@@ -96,6 +97,11 @@ uint32_t lastStepAt = 0;
 uint32_t lastSeenAt = 0;
 uint32_t pauseStartedAt = 0;
 uint32_t lastLogAt = 0;
+constexpr uint32_t targetConfirmationMs = 2000;
+StableTargetGate targetReportGate(targetConfirmationMs, 250);
+#if ENABLE_PERSON_GEOLOCATION
+uint32_t targetReportSequence = 0;
+#endif
 #if ENABLE_PERSON_GEOLOCATION
 uint32_t lastServoChangeAt = 0;
 bool servoCommandWritten = false;
@@ -142,6 +148,7 @@ void printHelp() {
   Serial.println("          r = clear distance calibration; s = restart search; ? = help.");
   Serial.println("After first acquisition, target loss holds position until it is visible again.");
   Serial.println("Tracking uses 3 us command steps at a nominal 40 ms interval.");
+  Serial.println("Target position reports need 2 s continuous detection and a valid calibrated fix.");
 }
 
 void calibrateRange(float distanceCm, uint32_t now) {
@@ -193,6 +200,7 @@ void handleSerialLine(uint32_t now) {
     Serial.println("Distance calibration cleared.");
     return;
   } else if (serialLength == 1 && serialLine[0] == 's') {
+    targetReportGate.reset();
     targetLocked = false;
     targetSeenBefore = false;
     targetVisible = false;
@@ -271,6 +279,7 @@ void followTarget(const camera::Box& selected, uint32_t now) {
     filteredCenterX = camera::smooth(filteredCenterX, selected.x, centerFilterAlpha);
   }
   if (acquiring) {
+    targetReportGate.reset();
     sizeFilterReady = false;
     relativeReferenceHeightPx = 0.0f;
     Serial.printf("Locked learned target ID %d.\n", selected.id);
@@ -318,6 +327,22 @@ void followTarget(const camera::Box& selected, uint32_t now) {
   personNavigation.observe(selected.width, selected.x, observedServoPulseUs, acquiring, now,
                             centered && settled);
 #endif
+  const bool reportReady = targetReportGate.observe(now, selected.id);
+#if ENABLE_PERSON_GEOLOCATION
+  navigation::TargetGPS report;
+  double relativeBearingDeg = 0.0;
+  if (reportReady && personNavigation.copyTargetEstimate(report, relativeBearingDeg)) {
+    // Transport-neutral USB serial preview. No LoRa/UART transport is initialized here.
+    Serial.printf("TARGET_CONFIRMED,1,%lu,%d,%lu,%.3f,%.2f,%.2f,%.6f,%.6f\n",
+                  static_cast<unsigned long>(++targetReportSequence), selected.id,
+                  static_cast<unsigned long>(targetReportGate.continuousMs(now)),
+                  report.distanceMeters, relativeBearingDeg, report.bearingDeg,
+                  report.latitude, report.longitude);
+    targetReportGate.markReported();
+  }
+#else
+  (void)reportReady;
+#endif
 }
 
 void logStatus(uint32_t now) {
@@ -336,6 +361,10 @@ void logStatus(uint32_t now) {
                 centered ? "CENTERED" : (trackingActive ? "TRACKING" : "HOLD"), targetBox.id, camera::left(targetBox),
                 camera::top(targetBox), targetBox.width, targetBox.height, camera::area(targetBox),
                 filteredCenterX, errorPx, pulseUs);
+  Serial.printf(" confirmed_ms=%lu report=%s",
+                static_cast<unsigned long>(targetReportGate.continuousMs(now)),
+                targetReportGate.reported() ? "CREATED" :
+                    (targetReportGate.ready(now) ? "WAITING_FOR_VALID_POSITION" : "CONFIRMING"));
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.print(now);
 #else
@@ -418,6 +447,7 @@ void loop() {
   targetVisible = false;
   // A communication failure holds the last command and invalidates fresh-range reporting.
   if (!huskylens.requestBlocks(tagId)) {
+    targetReportGate.missing();
     cameraResponsive = false;
     trackingActive = false;
     stableCalibrationFrames = 0;
@@ -441,6 +471,7 @@ void loop() {
   if (selectTarget(selected)) {
     followTarget(selected, frameAt);
   } else {
+    targetReportGate.missing();
     trackingActive = false;
     stableCalibrationFrames = 0;
     // Scan only before the first acquisition (or after an explicit 's' command).

@@ -9,6 +9,36 @@ spec.loader.exec_module(module)
 
 
 class TelemetryParsingTests(unittest.TestCase):
+    def test_confirmed_target_becomes_mgrs_operator_notice(self):
+        notice = module.parse_target_notification(
+            "TARGET_CONFIRMED,1,7,1,2000,3.0,25.0,110.0,60.000001,25.000002")
+        self.assertIsNotNone(notice)
+        self.assertEqual(notice["target_id"], 1)
+        text = module.format_target_notification(notice, "35VLG1234567890")
+        self.assertIn("MGRS=35VLG1234567890", text)
+        self.assertIn("TURN=25.0 deg right", text)
+        self.assertIn("BEARING=110.0 deg", text)
+
+    def test_report_before_two_seconds_is_rejected(self):
+        self.assertIsNone(module.parse_target_notification(
+            "TARGET_CONFIRMED,1,7,1,1999,3.0,25.0,110.0,60,25"))
+
+    def test_unsupported_or_corrupt_confirmed_reports_are_rejected(self):
+        for line in ("TARGET_CONFIRMED,2,7,1,2000,3,25,110,60,25",
+                     "TARGET_CONFIRMED,1,7,1,2000,3,25,110,nan,25",
+                     "TARGET_CONFIRMED,1,7,1,2000,3,25,360,60,25",
+                     "TARGET_CONFIRMED,1,7,1,2000,3,181,110,60,25",
+                     "TARGET_CONFIRMED,1,7,1,2000,0,25,110,60,25"):
+            with self.subTest(line=line):
+                self.assertIsNone(module.parse_target_notification(line))
+
+    def test_turn_directions_are_relative_to_the_car(self):
+        notice = module.parse_target_notification(
+            "TARGET_CONFIRMED,1,7,1,2000,3,-25,110,60,25")
+        self.assertIn("TURN=25.0 deg left", module.format_target_notification(notice, "GRID"))
+        notice["turn_deg"] = 0
+        self.assertIn("TURN=straight ahead", module.format_target_notification(notice, "GRID"))
+
     def test_existing_two_column_gps_sketch(self):
         self.assertEqual(module.parse_position("60.000000,25.000000\r\n"), ("car", "", 60.0, 25.0))
 

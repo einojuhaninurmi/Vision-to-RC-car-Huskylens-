@@ -1,5 +1,16 @@
 # Camera calculation checks
 
+## Target confirmation and operator messages
+
+`stable_target_gate_checks.cpp` evaluates eight real state-machine scenarios at compile time with C++14. It checks the exact two-second threshold, reset on missing or sparse observations, changed IDs, no duplicate report, rearming, waiting for valid navigation, stale observations and timer rollover. The production header falls back to ordinary method evaluation in C++11 builds.
+
+```powershell
+xtensa-esp32-elf-g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/stable_target_gate_checks.cpp
+python -B -m unittest discover -s tests -p "test_*.py" -v
+```
+
+Result: eight gate checks and eight Python parser/formatter tests passed. Default and navigation-enabled camera sketch source syntax checks also passed on Arduino-ESP32 4.0.0. These are not radio delivery or physical timing tests. See [target-reports.md](../docs/target-reports.md).
+
 ## Optional navigation and telemetry checks
 
 `navigation_math_checks.cpp` checks the production pinhole-width formula, both pixel-angle models, measured 270-degree servo yaw interpolation, bearing normalization, cardinal local-coordinate offsets, longitude wrapping and invalid inputs through 31 compile-time assertions. Together with the camera checks, there are **82** C++ assertions. The installed Espressif GCC evaluates the trigonometric constant expressions used here.
@@ -9,7 +20,7 @@ xtensa-esp32-elf-g++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only te
 python -B -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-The four Python tests run the actual `tools/gps_to_mgrs.py` parser against old two-/three-column GPS data, new target estimates, and malformed/non-finite inputs. They require no serial hardware or MGRS package. Both default and enabled-navigation `.ino` source branches passed separate syntax checks with the installed Arduino-ESP32 4.0.0 and actual library headers. No real sensor/GPS accuracy test or full firmware link is claimed; firmware generation remains blocked by local esptool DLL extraction.
+The original Python parser tests run the actual `tools/gps_to_mgrs.py` against old two-/three-column GPS data, older target estimates, and malformed/non-finite inputs. The expanded suite above also checks confirmed-target notifications. They require no serial hardware or MGRS package. Both default and enabled-navigation `.ino` source branches passed separate syntax checks with the installed Arduino-ESP32 4.0.0 and actual library headers. No real sensor/GPS accuracy test or full firmware link is claimed; firmware generation remains blocked by local esptool DLL extraction.
 
 ## Camera geometry checks
 

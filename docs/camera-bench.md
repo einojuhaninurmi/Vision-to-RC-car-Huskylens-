@@ -2,6 +2,8 @@
 
 This is the default camera mode. The optional person-navigation mode and proposed sensor wiring are documented separately in [navigation-wiring.md](navigation-wiring.md); it is disabled by default.
 
+The new [target-report gate](target-reports.md) measures continuous observations without pausing camera processing. Position reports require at least two seconds and a valid current navigation estimate. Default camera mode only displays confirmation status; no LoRa transport has been added.
+
 | Setting | Actual source value | Meaning |
 | --- | --- | --- |
 | `servoPin` | `4` | PWM signal pin |

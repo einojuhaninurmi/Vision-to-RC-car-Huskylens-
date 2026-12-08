@@ -53,6 +53,8 @@ Seeed documents the Grove radio's UART interface and a two-radio point-to-point 
 
 ## What should be exchanged
 
+The requested target-event rule is implemented as a two-second observation gate and USB serial preview, with receiver-side MGRS formatting. See [target-reports.md](target-reports.md). Its eventual UART/LoRa transport depends on the still-pending topology choice; FPV remains independent.
+
 | Direction | Intended information |
 | --- | --- |
 | Remote to drive | Fresh throttle/steering/stop commands, selected mode and camera requests |

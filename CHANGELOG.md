@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-08 - Two-second target reports and MGRS operator notification
+
+- Added a non-blocking confirmation gate requiring 2000 ms of continuous selected-target observations, with reset on missing/failed observations and stale gaps. An already reported track remains latched until new acquisition or explicit reset.
+- Added one current-frame `TARGET_CONFIRMED` USB preview after confirmation and all existing navigation/calibration checks. No position is fabricated while GPS, heading or calibration is unavailable. Periodic target-coordinate CSV output was removed so it cannot bypass confirmation.
+- Added signed target direction relative to the chassis alongside estimated true bearing, range and target coordinates. The message remains operator advice, not a drive-motor command.
+- Extended the Python receiver to validate confirmed reports and present the target estimate in MGRS, with left/right advice. Retained old GPS-log compatibility.
+- Documented independent FPV, radio airtime/scheduling requirements and the still-pending hardware topology. No LoRa or inter-board UART transport was enabled.
+- Validation: eight production-state-machine C++14 compile-time cases, eight Python parser/formatter tests and both default/navigation-enabled ESP32 4.0.0 source syntax checks passed. Full firmware linking, actual radio delivery and hardware behavior remain unverified.
+
 ## 2026-12-08 - Separate vision, drive and remote architecture
 
 - Verified that the active camera sketch has no drive-motor, PS4 or LoRa control.

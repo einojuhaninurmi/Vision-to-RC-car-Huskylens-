@@ -12,15 +12,17 @@ The current camera/navigation firmware contains **no drive-motor, PS4 or LoRa co
 
 ## Start here
 
+Confirmed target reports now require **two seconds of continuous tracking** and a current valid calibrated position. The [report specification](docs/target-reports.md) describes the one-report policy and receiver-side MGRS display. This is currently a USB serial preview; LoRa/inter-board transport is not yet implemented.
+
 Open [`firmware/camera_bench/camera_bench.ino`](firmware/camera_bench/camera_bench.ino) in Arduino IDE. This is the working sketch for further camera tests.
 
-Follow the [manual installation steps](docs/install-in-arduino.md) to place both required source files in Arduino IDE and upload to the attached board.
+Follow the [manual installation steps](docs/install-in-arduino.md) to keep all required source files together in Arduino IDE and upload to the attached board.
 
 ## Optional person geolocation experiment
 
 The requested width-based person range, BNO085 chassis heading, GT-U7 GPS input and calibrated 270-degree camera yaw are implemented behind **`ENABLE_PERSON_GEOLOCATION = 0`** in the sketch. Leave it at zero for the current AprilTag camera test. Before selecting `1`, follow the complete [navigation wiring and calibration guide](docs/navigation-wiring.md). That mode selects Object Recognition for learned ID 1 and uses width-only range; target coordinates remain suppressed until valid fixes and all required calibrations are available.
 
-Download the entire `firmware/camera_bench` folder for the experiment: it contains the `.ino`, `camera_geometry.h`, `navigation_math.h`, `person_navigation.h`, and `person_navigation_config.h`. The [computer-side converter](tools/gps_to_mgrs.py) accepts both the older car-GPS CSV formats and the new estimated-target records.
+Download the entire `firmware/camera_bench` folder for the experiment: it contains the `.ino`, `camera_geometry.h`, `stable_target_gate.h`, `navigation_math.h`, `person_navigation.h`, and `person_navigation_config.h`. The [computer-side converter](tools/gps_to_mgrs.py) accepts both the older car-GPS CSV formats and the new confirmed-target records.
 
 The original AprilTag sketch was found in an **unsaved Arduino IDE temporary folder**, named `sketch_dec7b.ino`. An exact copy is preserved in [`archive/2026-12-07/`](archive/2026-12-07/README.md).
 
@@ -50,6 +52,7 @@ esp32-robot-car/
     camera_bench/
       camera_bench.ino              Active AprilTag camera test
       camera_geometry.h             Shared box, control, and range calculations
+      stable_target_gate.h          Non-blocking two-second target confirmation
       navigation_math.h             Width range, bearing and local coordinate projection
       person_navigation.h           Optional BNO085/GPS data and calibration gates
       person_navigation_config.h    Proposed pins and measured-calibration settings
@@ -57,6 +60,7 @@ esp32-robot-car/
     camera-bench.md                Inspection, behavior, and test procedure
     hardware.md                    Wiring and unresolved hardware details
     system-architecture.md         Separate vision/drive/remote roles and link options
+    target-reports.md              Confirmed event schema and MGRS operator message
     install-in-arduino.md           Arduino IDE installation and upload steps
     roadmap.md                     Progress and later integration milestones
     distance-estimation.md          Calibration and range limitations

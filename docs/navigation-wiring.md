@@ -112,10 +112,10 @@ The planar calculation treats optical depth as horizontal ground distance: keep 
 
 ## Computer-side MGRS conversion
 
-The supplied `Koordinaatti_MGRS.ino` sends **two fields**, `lat,lon`, while `MGRS kääntö.py` expected **three**, `time,lat,lon`. The replacement `tools/gps_to_mgrs.py` accepts both and also:
+The supplied `Koordinaatti_MGRS.ino` sends **two fields**, `lat,lon`, while `MGRS kääntö.py` expected **three**, `time,lat,lon`. The replacement `tools/gps_to_mgrs.py` accepts both and the new confirmed-target report:
 
 ```text
-TARGET_GPS,width_px,distance_m,bearing_deg,target_lat,target_lon
+TARGET_CONFIRMED,version,sequence,id,confirmed_ms,distance_m,turn_deg,bearing_deg,target_lat,target_lon
 ```
 
 The Python program runs on Windows, not on the ESP32. Close Arduino Serial Monitor before it opens the same port. Use the actual current COM port:
@@ -125,7 +125,7 @@ python -m pip install -r tools/requirements.txt
 python tools/gps_to_mgrs.py --port COM10
 ```
 
-Target records are labelled `target_estimate`; original GPS records are labelled `car`. The program does not save positions or send them anywhere.
+New target reports are shown as an MGRS operator message with estimated range, true bearing and signed turn direction relative to the car. They require two seconds of continuous detection and a current valid calibrated position; see [target-reports.md](target-reports.md). Older `TARGET_GPS` records remain labelled `target_estimate`, and original GPS records remain labelled `car`. The program does not save positions or send them anywhere.
 
 ## Current validation
 

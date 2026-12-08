@@ -126,6 +126,12 @@ class PersonNavigation {
         meanWidthPx_, xCenter, gps_.location.lat(), gps_.location.lng(), carHeading, panYaw,
         personnavconfig::REAL_HUMAN_WIDTH, focalLengthPx_, personnavconfig::HORIZONTAL_FOV_DEG,
         personnavconfig::USE_LINEAR_FOV_APPROXIMATION, estimate_);
+    if (estimateValid_) {
+      const double pixelYaw = navigation::pixelOffsetAngle(
+          xCenter, focalLengthPx_, personnavconfig::HORIZONTAL_FOV_DEG,
+          personnavconfig::USE_LINEAR_FOV_APPROXIMATION);
+      relativeBearingDeg_ = navigation::normalizeBearing(panYaw + pixelYaw + 180.0) - 180.0;
+    }
     status_ = estimateValid_ ? "ESTIMATED_TARGET_GPS" : "INVALID_PROJECTION_INPUT";
   }
 
@@ -146,6 +152,16 @@ class PersonNavigation {
     estimateValid_ = false;
   }
 
+  // Called immediately after observe() for the same valid camera frame.
+  bool copyTargetEstimate(navigation::TargetGPS& result, double& relativeBearingDeg) const {
+    if (!estimateValid_) {
+      return false;
+    }
+    result = estimate_;
+    relativeBearingDeg = relativeBearingDeg_;
+    return true;
+  }
+
   void print(uint32_t now) {
     if (widthCount_ > 0) {
       Serial.printf(" width_px=%.1f range_m_est=%.2f", meanWidthPx_, estimatedRangeM_);
@@ -157,11 +173,6 @@ class PersonNavigation {
       Serial.printf(" raw_imu_yaw_deg=%.1f", rawYawDeg_);
     }
     Serial.println();
-    if (estimateValid_) {
-      Serial.printf("TARGET_GPS,%.1f,%.3f,%.2f,%.6f,%.6f\n", meanWidthPx_,
-                    estimate_.distanceMeters, estimate_.bearingDeg, estimate_.latitude,
-                    estimate_.longitude);
-    }
   }
 
  private:
@@ -179,6 +190,7 @@ class PersonNavigation {
   bool widthCalibrated_ = personnavconfig::CAMERA_METRIC_CALIBRATED;
   double focalLengthPx_ = personnavconfig::FOCAL_LENGTH_PX;
   double rawYawDeg_ = 0, meanWidthPx_ = 0, estimatedRangeM_ = 0;
+  double relativeBearingDeg_ = 0;
   uint32_t headingAt_ = 0, widthAt_ = 0;
   int widths_[5] = {}, widthSum_ = 0, widthCount_ = 0, widthIndex_ = 0;
   const char* status_ = "WAITING_FOR_TARGET";

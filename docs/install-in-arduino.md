@@ -2,20 +2,21 @@
 
 ## Files and folder
 
-Extract the complete project ZIP into a permanent writable folder. Keep these two files together:
+Extract the complete project ZIP into a permanent writable folder. Keep these three files together:
 
 ```text
 firmware/
   camera_bench/
     camera_bench.ino
     camera_geometry.h
+    stable_target_gate.h
 ```
 
-Open `camera_bench.ino` in Arduino IDE. The header should also appear as a tab. Both files are required; the `.ino` includes `camera_geometry.h` using a local include.
+Open `camera_bench.ino` in Arduino IDE. The header should also appear as a tab. All three files are required for the default camera build; the `.ino` includes both headers using local includes.
 
 For the optional BNO085/GPS person mode, download the **entire** `firmware/camera_bench` folder, including its three additional navigation headers. Keep `ENABLE_PERSON_GEOLOCATION` at `0` for the present camera test. The mode/pin/calibration changes for setting it to `1` are described in [navigation-wiring.md](navigation-wiring.md).
 
-If copying the files manually, create a folder named `camera_bench`, place both files in it, and then open `camera_bench.ino`. Use the complete updated files rather than inserting the whole sketch into the middle of the previous code. The source inspected in Arduino IDE was `sketch_dec7b.ino`; it is preserved in the archive.
+If copying the files manually, create a folder named `camera_bench`, place all three files in it, and then open `camera_bench.ino`. Use the complete updated files rather than inserting the whole sketch into the middle of the previous code. The source inspected in Arduino IDE was `sketch_dec7b.ino`; it is preserved in the archive.
 
 ## Arduino IDE
 
