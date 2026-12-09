@@ -1,6 +1,6 @@
 # AprilTag-only camera bench (mode 0)
 
-The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes use GPIO27 and manual hold commands. The latest requested test enables `continuousSearchTest = true`, 500-2000 us, 5 us search steps and 10 us tracking steps. Set that flag false for the earlier hold-after-acquisition policy. The table below records the originally inspected source, not the current combined configuration.
+The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes use GPIO27 and manual hold commands. The latest requested test enables `continuousSearchTest = true`, 500-2300 us, 5 us search steps and 10 us tracking steps. Set that flag false for the earlier hold-after-acquisition policy. The table below records the originally inspected source, not the current combined configuration.
 
 The new [target-report gate](target-reports.md) measures continuous observations without pausing camera processing. Position reports require at least two seconds and a valid current navigation estimate. AprilTag-only mode only displays confirmation status; no LoRa transport has been added.
 
@@ -34,13 +34,13 @@ setServoPulse(pulseUs + followDirection * direction * stepUs);
 
 Although `followStepUs = 3` had been added, that expression still used `stepUs = 2`. The working sketch now uses `followStepUs` in this expression. Its search branch still uses `stepUs`.
 
-The source pulse interval, `500-2000 us`, is wider than the earlier `1300-1700 us` interval described in the project history, and it is asymmetric around the `1500 us` startup command. Neither interval establishes the servo's rated endpoints or a physical 270-degree mapping. The earlier working copy returned to 1300-1700 us. The user has now explicitly requested 500-2000 us for continuous search/follow testing; physical clearance and angle mapping are still to be verified.
+The source pulse interval, `500-2000 us`, is wider than the earlier `1300-1700 us` interval described in the project history, and it is asymmetric around the `1500 us` startup command. Neither interval establishes the servo's rated endpoints or a physical 270-degree mapping. The earlier working copy returned to 1300-1700 us. The user first requested 500-2000 us for continuous search/follow testing, then selected 500-2300 us for the next trial. Physical clearance and angle mapping are still to be verified.
 
 An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspected under the OneDrive `sähköpaja` folder. It uses `ESP32Servo`, object recognition, continuous-rotation-style speed commands, and estimated motion steps. It is a different implementation and was not selected as the active baseline.
 
 ## Current behavior
 
-1. Start 50 Hz PWM on GPIO27 at 1500 us. Keep every command within the user-requested 500-2000 us window.
+1. Start 50 Hz PWM on GPIO27 at 1500 us. Keep every command within the user-selected 500-2300 us trial window.
 2. Connect to HuskyLens on SDA21/SCL22. Combined mode uses learned Object Recognition ID 1; mode 0 uses AprilTag ID 1.
 3. Attempt updates at nominal 40 ms intervals. Search changes the pulse by 5 us and tracking by 10 us, except for a smaller clamped endpoint step.
 4. With the default `continuousSearchTest = true`, scan whenever no eligible ID-1 box is visible. Sweep between the configured limits with the existing one-second pause at each endpoint.
@@ -57,7 +57,7 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 | Parameter | Value |
 | --- | --- |
 | `continuousSearchTest` | `true` |
-| `minPulseUs` / `maxPulseUs` | `500` / `2000` |
+| `minPulseUs` / `maxPulseUs` | `500` / `2300` |
 | `centerPulseUs` | `1500` |
 | `stepUs` / `followStepUs` | `5` / `10` |
 | `stepIntervalMs` | `40` |
@@ -71,7 +71,7 @@ The 5 us search and 10 us tracking values are pulse-command increments, not phys
 
 ## Bench-test procedure
 
-1. Identify the servo model and check its supply rating and pulse specifications. Check the linkage clearance and the requested `500-2000 us` test window against those limits before applying motion.
+1. Identify the servo model and check its supply rating and pulse specifications. Check the linkage clearance and the selected `500-2300 us` trial window against those limits before applying motion.
 2. Keep the drive system outside this test. Connect the HuskyLens I2C lines and the separately powered servo with a common ground, as recorded in [hardware.md](hardware.md).
 3. Compile the active sketch, upload when the hardware is ready, and open Serial Monitor at `115200`.
 4. Confirm HuskyLens is in I2C mode and that the AprilTag has been learned as ID 1. Observe the startup position and initial search.
@@ -140,3 +140,11 @@ The user now confirms that the updated combined sketch physically moves and trac
 Search now takes its direction from the last automatic tracking correction that changed the pulse command. This follows the commanded servo movement, including `followDirection`, rather than treating image-left/right as a physical angle. Manual motion, a centered frame and a blocked/clamped-zero correction do not seed a new direction. If no tracking movement exists, the previous search direction is retained. The existing pulse bounds and endpoint reversal remain active.
 
 Validation: combined and camera-only source syntax passed with actual Arduino-ESP32 4.0.0 (LEDC pin API) and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 (LEDC channel API); all 51 existing geometry/control/range assertions passed. Full firmware linking remains subject to the known esptool DLL extraction issue. The new search-direction behavior still needs a physical bench observation.
+
+## Expanded upper endpoint and IMU bring-up, 2026-12-09
+
+The user selected 500-2300 us after discussing a proposed 200-2300 us range. Only `maxPulseUs` changes from 2000 to 2300; the existing 500 us minimum, startup pulse, steps, timing, endpoint pause/reversal and last-tracking-direction memory remain. This is a new physical trial, not confirmation of rated travel or a pulse-to-angle calibration. Check the upper end progressively with manual holds before normal use.
+
+The outdoor panel now confirms GPS FIX and RTC UTC+02:00 with three reported GPS satellites, while BNO085 remains NOT READY. The exact coordinates are not recorded here. Darkness prevented verification of outdoor camera recognition. The existing target-position gate still requires at least four satellites, fresh IMU data and measured calibrations.
+
+The next sensor step is the existing BNO085 SPI reader; see [bno085-bench.md](bno085-bench.md). This update does not add another IMU driver or change heading calibration flags. Both sketch modes passed source checks with actual Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 headers. Full linking remains subject to the known local esptool DLL extraction issue; the new endpoint and IMU hardware still need bench verification.

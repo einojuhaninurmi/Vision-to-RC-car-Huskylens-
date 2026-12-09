@@ -10,7 +10,7 @@ The user confirmed **servo signal GPIO27**, then reported GPS and RTC working wi
 
 ## Current requested motion test
 
-`continuousSearchTest = true` in `camera_bench.ino` now makes the camera servo scan whenever ID 1 is missing, follow while it is visible, and immediately resume scanning when it disappears. `stepUs` remains **5 us** and `followStepUs` is now **10 us**, with limits **500-2000 us**, a 1500 us startup command, nominal 40 ms updates and the existing one-second endpoint pause. GPIO27 remains the servo output.
+`continuousSearchTest = true` in `camera_bench.ino` now makes the camera servo scan whenever ID 1 is missing, follow while it is visible, and immediately resume scanning when it disappears. `stepUs` remains **5 us** and `followStepUs` is now **10 us**, with limits **500-2300 us**, a 1500 us startup command, nominal 40 ms updates and the existing one-second endpoint pause. GPIO27 remains the servo output.
 
 After a tracking correction actually changes the pulse command, its sign becomes the next search direction. On loss, the scan continues that way; centered frames, manual hold and a correction clamped to no movement do not overwrite it. With no tracking movement yet, the previous search direction remains. Endpoints retain their normal pause/reversal. The loss message prints the signed search step (`+5` or `-5` us).
 
@@ -62,7 +62,7 @@ The user identifies the installed servo as **DMS-MG90-A**, with a nominal **5 V*
 
 The earlier guide applied DFRobot's four-wire SER0046 analog-feedback description too broadly. There is no reported brown wire in this user's unit; no separate feedback wire or feedback capability is assumed. The earlier brown-feedback discussion must not be used to reinterpret the user's three wires. [Manufacturer reference for the red/black/white base roles and the distinct documented feedback version](https://www.dfrobot.com/product-1970.html).
 
-For the catalogued SER0046 feedback version the published supply range is 4.8-6 V, neutral command 1500 us and rated command range 500-2500 us. Those specifications and full travel do not establish the user's actual angle mapping. The current **500-2000 us** test window was explicitly requested by the user. Keep the reported 5 V supply, check mechanical clearance, and measure the actual pulse/yaw relationship before navigation calibration.
+For the catalogued SER0046 feedback version the published supply range is 4.8-6 V, neutral command 1500 us and rated command range 500-2500 us. Those specifications and full travel do not establish the user's actual angle mapping. The current **500-2300 us** trial was explicitly selected by the user after the 500-2000 us test. A 200 us lower bound was not adopted; this is not a verified full-travel mapping. Keep the reported 5 V supply, check mechanical clearance, and measure the actual pulse/yaw relationship before navigation calibration.
 
 An earlier manual test reported 1300/1700 us without visible movement, including a reported direct GPIO27 test. The user subsequently confirmed that the 500-2000 us continuous search/follow test physically works. This does not establish a connector waveform or a defective servo. Check actual red/black/white connections and measure supply voltage at red/black while commands change. Ask what produces the nominal 5 V and whether it has been measured at the servo; software PWM status cannot establish external power integrity.
 
@@ -92,7 +92,7 @@ Startup follows the working reference's GPS UART -> I2C -> RTC order, then initi
 | `r` | Clear distance calibration |
 | `t` | Set DS3231 from fresh GPS UTC plus the configured +2-hour offset; verify readback |
 
-Manual pulse commands outside **500-2000 us** are refused. Both `p1300` and `p 1300` work, with leading/trailing whitespace and uppercase command letters accepted. The acknowledgement includes the GPIO and PWM-write result; an unknown command is echoed in brackets so input mistakes are visible. This remains a working command window, not a verified full 270-degree range. Startup commands 1500 us and then runs the requested continuous search/follow test. Calibration values set through commands remain in RAM unless copied into the configuration.
+Manual pulse commands outside **500-2300 us** are refused. Both `p1300` and `p 1300` work, with leading/trailing whitespace and uppercase command letters accepted. The acknowledgement includes the GPIO and PWM-write result; an unknown command is echoed in brackets so input mistakes are visible. This remains a working command window, not a verified full 270-degree range. Startup commands 1500 us and then runs the requested continuous search/follow test. Calibration values set through commands remain in RAM unless copied into the configuration.
 
 ## Test in this order
 
@@ -122,7 +122,9 @@ At a measured 3.0 m, wait for a stable, centered, horizontally unclipped target 
 
 ### 3. Camera yaw and chassis heading
 
-Use manual hold commands to measure camera yaw relative to the chassis at two pulse values within 500-2000 us. Right/clockwise is positive and straight ahead is zero. Enter measured pulse/yaw pairs and set `SERVO_YAW_CALIBRATED` in `person_navigation_config.h`.
+Add the IMU using the [BNO085 first-test guide](bno085-bench.md). The reader is already enabled in the current combined build. Connect the SPI edge pins and P0/P1 straps with power off, restart, send `p 1500` and then `v`, and verify `IMU ready=1 sample=FRESH` plus changing raw yaw. Low sample accuracy is visible during this initial test; it does not yet establish a calibrated heading.
+
+Use manual hold commands to measure camera yaw relative to the chassis at two pulse values within the measured usable part of the 500-2300 us window. Right/clockwise is positive and straight ahead is zero. Enter measured pulse/yaw pairs and set `SERVO_YAW_CALIBRATED` in `person_navigation_config.h`.
 
 The user reports the installed sensor's **+Y forward and +X right**; verify that +Z points up. With the standard level ENU rotation-vector convention, the expected starting `HEADING_SIGN` is now -1 and the mounting offset remains zero. These are provisional, not measured calibration. Verify north/east/south/west on the actual mounted IMU, adjust sign/offset as necessary, and apply the true-north correction. Mounting arrows describe the chassis axes, not a permanent geographic heading. Raw IMU yaw is not automatically a compass bearing. Set `TRUE_NORTH_HEADING_CALIBRATED` only after that measurement. Send `a` to return to automatic centering.
 

@@ -27,7 +27,7 @@ VCC supply and UART logic levels are separate: the ESP32 signals use 3.3 V logic
 1. Download the [complete project ZIP](https://github.com/einojuhaninurmi/Vision-to-RC-car-Huskylens-/archive/refs/heads/main.zip), extract it to your project folder, and open **`firmware/camera_bench/camera_bench.ino`**. Keep all six files in that folder together.
 2. Check GPS and RTC first in the new combined panel. Startup begins GPS UART, I2C and RTC in the reference order, then servo PWM, BNO085 and HuskyLens. Missing BNO085/HuskyLens does not suppress GPS diagnostics or clock synchronization.
 3. Add HuskyLens SDA21/SCL22 with its working 5 V supply and shared ground. It shares I2C with the RTC. Teach Object Recognition ID 1.
-4. Add the servo white signal to GPIO27, red to its separate regulated 5 V supply and black to that supply's negative/common ESP32 GND. Retain the requested 500-2000 us window, 5 us search and 10 us tracking.
+4. Add the servo white signal to GPIO27, red to its separate regulated 5 V supply and black to that supply's negative/common ESP32 GND. Use the newly selected 500-2300 us trial window, 5 us search and 10 us tracking.
 5. Add the Adafruit BNO085 using **edge-pin SPI**: SCL18, SDA19, DI23, CS13, INT32, RST33, VIN3V3, GND common, and P0/P1 both high at 3V3. The four-wire STEMMA QT connector is not this SPI connection. Make wiring changes with power off, then restart.
 6. In Serial Monitor at 115200 baud/Newline, use `d` for status or `v` for raw diagnostics. Look for GPS `FIX`, clock `UTC+02:00`, IMU `FRESH` and camera ID 1. Use `p 1500` for manual servo hold and `a` to resume.
 7. Calibrate range, servo yaw and true north before expecting a target-position report. Existing gates and the two-second continuous-detection rule remain active.

@@ -24,7 +24,7 @@ All GPIO numbers below refer to ESP32 labels, not physical header row numbers. [
 | --- | --- | --- |
 | HuskyLens SDA | GPIO21 | Existing I2C bus |
 | HuskyLens SCL | GPIO22 | Existing I2C bus |
-| Servo signal | GPIO27 | User-requested 500-2000 us test window; yaw still needs calibration |
+| Servo signal | GPIO27 | User-selected 500-2300 us trial; yaw still needs calibration |
 | GT-U7 TXD | GPIO16 / UART2 RX | User-reported working GPS reception |
 | GT-U7 RXD | GPIO17 / UART2 TX | Match working reference; no configuration commands are sent |
 | BNO085 SCK / SCL | GPIO18 | SPI clock |
@@ -76,7 +76,7 @@ The BNO085 breakout is now user-confirmed Adafruit. The RTC board variant and Aa
 2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**. Download all six files in `firmware/camera_bench`.
 3. Upload `camera_bench.ino` with its default `ENABLE_PERSON_GEOLOCATION = 1`. The combined startup now begins GPS, then I2C and RTC, before initializing the servo, IMU and camera. Check GPS `FIX` and RTC `UTC+02:00` in the two-second status panel; `d` requests a snapshot.
 4. Add HuskyLens on the same I2C bus, with its working 5 V supply. Teach Object Recognition ID 1. Add the separately powered GPIO27 servo and verify 5 us search / 10 us tracking. The combined main loop does not copy the reference sketch's one-second delay.
-5. Connect BNO085 SPI using the table above, including both mode straps, INT, RST and common ground. Mount it rigidly on the chassis and verify changing orientation independently of camera motion. Missing IMU initialization leaves GPS/RTC/camera diagnostics running; restart after correcting its wiring.
+5. Follow [the BNO085 first-test guide](bno085-bench.md) and connect SPI using the table above, including both mode straps, INT, RST and common ground. Mount it rigidly on the chassis and verify changing orientation independently of camera motion. Missing IMU initialization leaves GPS/RTC/camera diagnostics running; restart after correcting its wiring.
 6. The RTC stores GPS UTC plus `RTC_UTC_OFFSET_HOURS = 2` by default, once per boot after a fresh position and calendar. Set 3 for summer manually. `t` resynchronizes using the current offset; raw GPS diagnostics remain UTC. GPS position and IMU heading supply navigation directly.
 7. Calibrate width, measured servo yaw and true-north heading before target coordinates. See [the combined test guide](sensor-bench.md) and [working GPS/RTC integration steps](gps-clock-baseline.md).
 

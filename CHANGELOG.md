@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-09 - Selected 500-2300 us trial and BNO085 next step
+
+- The user explicitly selected 500-2300 us after discussing 200-2300 us. Raised only the servo upper bound from 2000 to 2300 us and updated current-range documentation. The minimum stays 500 us; steps, timing, sweep reversal and tracking-direction memory remain unchanged.
+- Added a focused Adafruit BNO085 edge-pin SPI guide using the existing reader, including P0/P1 high, required INT/RST and the raw-yaw test. No IMU driver or calibration flags were changed.
+- Recorded the later outdoor GPS FIX and UTC+02:00 clock observation without storing exact coordinates. Darkness prevented verification of outdoor camera recognition. A reported abrupt sweep remains undiagnosed; review of the existing sweep found no end-to-start wrap.
+- Validation: combined and camera-only source checks passed on Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17, covering both LEDC APIs. The new upper endpoint and IMU hardware remain physically unverified; full local linking remains blocked by the known esptool extraction issue.
+
 ## 2026-12-09 - Resume search in the last tracking-command direction
 
 - Updated the existing sweep direction after each automatic tracking correction that changes the clamped pulse command. Losing ID 1 now resumes the 5 us search in that direction; centered, manual-held and clamped-zero updates retain the previous direction.

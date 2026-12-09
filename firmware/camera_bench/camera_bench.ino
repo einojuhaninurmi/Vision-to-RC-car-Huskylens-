@@ -7,7 +7,7 @@
  * Set ENABLE_PERSON_GEOLOCATION to 0 for the earlier AprilTag-only bench.
  *
  * The user reports a three-wire DMS-MG90-A; physical angle mapping is unmeasured.
- * Requested bench settings: 500-2000 us, 5 us search and 10 us tracking steps.
+ * Requested bench settings: 500-2300 us, 5 us search and 10 us tracking steps.
  * See docs/camera-bench.md before changing the range or testing motion.
  */
 
@@ -46,7 +46,7 @@ constexpr int pwmBits = 14;
 
 // Working pulse window. Verify the servo's model-specific limits separately.
 constexpr int minPulseUs = 500;
-constexpr int maxPulseUs = 2000;
+constexpr int maxPulseUs = 2300;
 constexpr int centerPulseUs = 1500;
 constexpr int stepUs = 5;        // Search increment.
 constexpr int followStepUs = 10;  // Tracking increment.

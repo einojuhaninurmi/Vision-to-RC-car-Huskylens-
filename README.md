@@ -4,9 +4,13 @@ An ESP32 robot car project with planned DualShock 4 control over LoRa and a sepa
 
 **Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is **GPIO27**. The user-reported working GPS/RTC baseline uses **GPS TXD -> GPIO16, GPS RXD -> GPIO17**, 9600 baud, and RTC **UTC+2**. The combined sketch now uses that wiring and startup order; see the [GPS/RTC baseline and integration steps](docs/gps-clock-baseline.md).
 
-The current requested motion test scans whenever learned ID 1 is missing and follows it when visible. Search uses fixed **5 us increments** and tracking uses **10 us increments** within **500-2000 us**. `continuousSearchTest = true` enables this repeated search/follow test; set it false for the earlier hold-after-acquisition policy. While a target is visible, the firmware keeps one spatially consistent box and smooths its center. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. When the target disappears, search continues in the pulse direction of the last tracking correction that changed the command; if there has been no such correction, it keeps the existing search direction. The configured endpoints still pause and reverse the sweep. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
+The current requested motion test scans whenever learned ID 1 is missing and follows it when visible. Search uses fixed **5 us increments** and tracking uses **10 us increments** within **500-2300 us**. `continuousSearchTest = true` enables this repeated search/follow test; set it false for the earlier hold-after-acquisition policy. While a target is visible, the firmware keeps one spatially consistent box and smooths its center. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. When the target disappears, search continues in the pulse direction of the last tracking correction that changed the command; if there has been no such correction, it keeps the existing search direction. The configured endpoints still pause and reverse the sweep. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
 
-The user now confirms physical servo motion and tracking with **5 us search / 10 us tracking**, and reports that range was close at one unspecified test distance. That is a useful single-point observation, not completed range calibration. Integrated GPS/RTC has not yet been tested in this run; the supplied panel reports GPS `NO FIX`.
+The user now confirms physical servo motion and tracking with **5 us search / 10 us tracking**, and reports that range was close at one unspecified test distance. That is a useful single-point observation, not completed range calibration. The later outdoor run confirms integrated GPS `FIX` and RTC UTC+02:00. Outdoor camera recognition was not verified because of darkness.
+
+## Next sensor: BNO085
+
+The existing combined sketch already includes the Adafruit BNO085 SPI reader. Follow the [BNO085 bench guide](docs/bno085-bench.md) for the exact edge-pin connections and first raw-yaw test. Keep GPS on GPIO16/17, servo on GPIO27, and the camera/RTC I2C bus on GPIO21/22. Start with `p 1500` and `v`; raw IMU samples can be tested indoors without a GPS fix. Heading and servo-yaw calibration remain separate steps.
 
 ## GPS-only diagnosis
 
@@ -41,13 +45,13 @@ The original AprilTag sketch was found in an **unsaved Arduino IDE temporary fol
 | Effective tracking step | `2 us`, through `stepUs` | `10 us` |
 | Search step, `stepUs` | `2 us` | `5 us` |
 | Minimum pulse, `minPulseUs` | `500 us` | `500 us` |
-| Maximum pulse, `maxPulseUs` | `2000 us` | `2000 us` |
+| Maximum pulse, `maxPulseUs` | `2000 us` | `2300 us` |
 | Startup pulse, `centerPulseUs` | `1500 us` | `1500 us` |
 | Update interval | `40 ms` | `40 ms` |
 | Search after a target has been found | Automatic after loss timeout | Immediate on missing target in the requested continuous-search test |
 | Centering stop / resume bands | `15 px` / `15 px` | `15 px` / `22 px` |
 
-The **500-2000 us** range is explicitly requested by the user for this motion test. The user reports a three-wire DMS-MG90-A and a 5 V switching supply. Actual connector signals, loaded supply voltage, mechanical clearance and pulse-to-angle mapping remain unverified. `1500 us` is the configured startup position; its physical angle is unknown.
+After the working 500-2000 us test, the user explicitly selected **500-2300 us** for the next trial. The proposed 200 us lower bound was not adopted; the exact three-wire servo limits remain unverified. The user reports a three-wire DMS-MG90-A and a 5 V switching supply. Actual connector signals, loaded supply voltage, mechanical clearance and pulse-to-angle mapping remain unverified. `1500 us` is the configured startup position; its physical angle is unknown.
 
 ## Project layout
 
@@ -80,6 +84,7 @@ esp32-robot-car/
     sensor-bench.md                 Combined sensor diagnostics and test sequence
     gps-test.md                     GPS-only installation and raw-message test
     gps-clock-baseline.md            Working GPS/RTC wiring and staged sensor integration
+    bno085-bench.md                  SPI wiring and first chassis-yaw test
   tests/
     camera_geometry_checks.cpp      Compile-time regression checks
     navigation_math_checks.cpp      Projection and calibrated-yaw regression checks
