@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-09 - Standalone GPS raw-message test
+
+- Added `firmware/gps_raw_test/gps_raw_test.ino` so GPS communication can be inspected without waiting for a valid position. Forward all received UART bytes at GPS 9600 baud to USB Serial at 115200 baud; report missing or stopped UART traffic.
+- Retained GPS TXD -> GPIO26, GPS RXD disconnected and GPIO27 reserved for the servo. The test sends no GPS configuration commands and does not initialize the camera, servo, IMU or RTC.
+- Added permanent GitHub installation instructions after the user could not open the agent-created temporary-file path. Added the standalone test to the main README.
+- Validation: the same sketch passed source syntax checks using installed Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 headers. This sketch does not use LEDC. Full firmware packaging remains subject to the known local esptool DLL extraction issue; upload and receiver behavior are not physically verified.
+
 ## 2026-12-08 - Faster tracking after confirmed servo motion
 
 - User confirms that the servo and target following now physically work with the 500-2000 us continuous search/follow test and 5 us steps.

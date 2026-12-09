@@ -8,6 +8,10 @@ The current requested motion test scans whenever learned ID 1 is missing and fol
 
 The user has now confirmed physical servo motion and tracking with the preceding 5 us tracking setup. The requested 10 us tracking update is source-checked but still awaits a physical test.
 
+## GPS-only diagnosis
+
+Use the [standalone GPS test](docs/gps-test.md) when the combined bench receives NMEA but reports `NO FIX`, or when an older GPS sketch prints nothing. Open `firmware/gps_raw_test/gps_raw_test.ino`: it forwards all GPS UART bytes to Serial Monitor at **115200 baud**, including messages sent without a position fix. It keeps GPS TXD on **GPIO26**, leaves GPS RXD disconnected, and does not initialize the other sensors or servo.
+
 ## Controller separation
 
 The current camera/navigation firmware contains **no drive-motor, PS4 or LoRa control** and can stay on its own ESP32. A proposed split keeps a separate drive ESP32 on the car and the original PS4/LoRa remote ESP32 with the operator: **three ESP32 boards total**. The existing two radios can link remote and drive, while the two car boards exchange data over a short UART cable. See the [architecture diagram and alternatives](docs/system-architecture.md); the topology is not yet selected or implemented.
@@ -60,6 +64,8 @@ esp32-robot-car/
       navigation_math.h             Width range, bearing and local coordinate projection
       person_navigation.h           Optional BNO085/GPS data and calibration gates
       person_navigation_config.h    Confirmed bench pins and measured-calibration settings
+    gps_raw_test/
+      gps_raw_test.ino              Standalone raw GPS UART diagnostics
   docs/
     camera-bench.md                Inspection, behavior, and test procedure
     hardware.md                    Wiring and unresolved hardware details
@@ -70,6 +76,7 @@ esp32-robot-car/
     distance-estimation.md          Calibration and range limitations
     navigation-wiring.md            Full wiring diagram and person-navigation setup
     sensor-bench.md                 Combined sensor diagnostics and test sequence
+    gps-test.md                     GPS-only installation and raw-message test
   tests/
     camera_geometry_checks.cpp      Compile-time regression checks
     navigation_math_checks.cpp      Projection and calibrated-yaw regression checks
