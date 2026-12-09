@@ -10,7 +10,7 @@ The user now confirms physical servo motion and tracking with **5 us search / 10
 
 ## Multiple people and one selected target
 
-The status panel now shows `PEOPLE : N detected boxes | learned ID 1` from the latest camera frame. Teach the **person class as ID 1** in Object Recognition and enable **Learn Multiple** on HuskyLens. All valid returned ID-1 boxes are counted before the tracking filters, including small boxes. The existing target choice stays largest on acquisition, then nearest compatible while locked. See [the setup, selection policy and limits](docs/multiple-people.md); the count is detected boxes in view, not a census or unique person identity.
+The status panel shows `PEOPLE : N detected boxes | learned ID 1` for the latest camera frame and a separate `PEAK60S` maximum of simultaneous detections observed during the last **60 seconds**. The user reports the live count working; the new peak display still needs a physical test. Teach the **person class as ID 1** in Object Recognition and enable **Learn Multiple** on HuskyLens. All valid returned ID-1 boxes are counted before the tracking filters, including small boxes. The existing target choice stays largest on acquisition, then nearest compatible while locked. See [the setup, selection policy and limits](docs/multiple-people.md); the count is detected boxes in view, not a census or unique person identity.
 
 ## Next sensor: BNO085
 
@@ -38,7 +38,7 @@ Follow the [manual installation steps](docs/install-in-arduino.md) to keep all r
 
 Width-based person range, BNO085 chassis heading, GT-U7 input and DS3231 diagnostics are enabled by default with **`ENABLE_PERSON_GEOLOCATION = 1`**. Set it to `0` only for the earlier AprilTag-only mode. Follow the [navigation wiring and calibration guide](docs/navigation-wiring.md). Combined mode selects Object Recognition for learned ID 1 and uses width-only range; target coordinates remain suppressed until valid fixes and all required calibrations are available.
 
-Download the entire `firmware/camera_bench` folder for the experiment: it contains the `.ino`, `camera_geometry.h`, `stable_target_gate.h`, `navigation_math.h`, `person_navigation.h`, and `person_navigation_config.h`. The [computer-side converter](tools/gps_to_mgrs.py) accepts both the older car-GPS CSV formats and the new confirmed-target records.
+Download the entire `firmware/camera_bench` folder for the experiment: it contains the `.ino`, `camera_geometry.h`, `stable_target_gate.h`, `navigation_math.h`, `person_navigation.h`, `person_navigation_config.h`, and the new `rolling_count_peak.h`. Keep all **seven** files together. The [computer-side converter](tools/gps_to_mgrs.py) accepts both the older car-GPS CSV formats and the new confirmed-target records.
 
 The original AprilTag sketch was found in an **unsaved Arduino IDE temporary folder**, named `sketch_dec7b.ino`. An exact copy is preserved in [`archive/2026-12-07/`](archive/2026-12-07/README.md).
 
@@ -69,6 +69,7 @@ esp32-robot-car/
       camera_bench.ino              Active combined sensor/camera test
       camera_geometry.h             Shared box, control, and range calculations
       stable_target_gate.h          Non-blocking two-second target confirmation
+      rolling_count_peak.h          Rolling 60-second maximum of simultaneous detections
       navigation_math.h             Width range, bearing and local coordinate projection
       person_navigation.h           Optional BNO085/GPS data and calibration gates
       person_navigation_config.h    Confirmed bench pins and measured-calibration settings
@@ -94,6 +95,7 @@ esp32-robot-car/
     camera_geometry_checks.cpp      Compile-time regression checks
     navigation_math_checks.cpp      Projection and calibrated-yaw regression checks
     test_gps_to_mgrs.py              Computer-side telemetry parser checks
+    rolling_count_peak_checks.cpp    Peak expiry, fallback and timer-wrap checks
   tools/
     gps_to_mgrs.py                  Optional serial-to-MGRS converter
     requirements.txt               Python converter dependencies

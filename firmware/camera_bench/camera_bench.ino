@@ -25,6 +25,7 @@
 
 #include "camera_geometry.h"
 #include "stable_target_gate.h"
+#include "rolling_count_peak.h"
 #include "person_navigation_config.h"
 
 // Combined sensor bench: 1 selects learned Object Recognition ID 1 and live sensor diagnostics.
@@ -92,6 +93,8 @@ bool cameraReady = false;
 int detectedBoxCount = 0;
 bool detectionCountValid = false;
 uint32_t lastDetectionCountAt = 0;
+constexpr uint32_t peoplePeakWindowMs = 60000;
+camera::RollingCountPeak peopleCountPeak(peoplePeakWindowMs);
 bool manualServoHold = false;
 bool servoPwmHealthy = false;
 bool verboseLogging = false;
@@ -459,6 +462,12 @@ void printDetectionCount(uint32_t now) {
   } else {
     Serial.printf("%-7s: unavailable (camera frame missing or stale)\n", label);
   }
+  const int peak = peopleCountPeak.maximum(now);
+  if (peak >= 0) {
+    Serial.printf("PEAK60S: %d detected boxes | max simultaneous / last 60 s\n", peak);
+  } else {
+    Serial.println("PEAK60S: unavailable (no camera observations in the last 60 s)");
+  }
 }
 
 void logStatus(uint32_t now) {
@@ -661,6 +670,7 @@ void loop() {
   const bool selectedTargetFound = selectTarget(selected);
   lastDetectionCountAt = frameAt;
   detectionCountValid = true;
+  peopleCountPeak.observe(detectedBoxCount, frameAt);
   if (selectedTargetFound) {
     followTarget(selected, frameAt);
   } else {

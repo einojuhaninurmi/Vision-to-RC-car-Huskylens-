@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-09 - Rolling one-minute peak alongside the current count
+
+- The user confirms the live count works. Added a separate PEAK60S maximum of simultaneous detections from the last 60,000 ms, without replacing the current PEOPLE/TAGS line or summing people across frames.
+- Added a monotonic observation queue in RAM. Equal highs refresh their last-seen time; lower readings do not extend an old high. Expiry falls back to the highest remaining observation, with exact boundary and millis-rollover handling.
+- Only successful frames update history, including zero. Missing/stale camera data does not fake zero or immediately clear history; unavailable is shown when the window contains no successful observation. No delay or flash writes were added.
+- Added rolling_count_peak.h and updated installation instructions to keep all seven camera-folder files. Tracking, servo limits/steps, sensor handling and confirmed-target schema are retained.
+- Validation: 12 production-algorithm C++14 assertions passed, including two independent 160-step full-window comparisons. Combined/camera-only source checks passed on Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17. Physical peak timing still needs a bench test; full local linking remains subject to the known esptool extraction issue.
+
 ## 2026-12-09 - Count visible person boxes while following one target
 
 - Added the latest successful frame's valid ID-1 box count to the two-second status panel as PEOPLE in combined mode, TAGS in AprilTag-only mode. Count before the unchanged tracking minimum-size and spatial-association filters, including small untrackable detections.

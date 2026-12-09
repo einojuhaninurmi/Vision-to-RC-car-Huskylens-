@@ -24,7 +24,7 @@ VCC supply and UART logic levels are separate: the ESP32 signals use 3.3 V logic
 
 ## Add the rest around the reference
 
-1. Download the [complete project ZIP](https://github.com/einojuhaninurmi/Vision-to-RC-car-Huskylens-/archive/refs/heads/main.zip), extract it to your project folder, and open **`firmware/camera_bench/camera_bench.ino`**. Keep all six files in that folder together.
+1. Download the [complete project ZIP](https://github.com/einojuhaninurmi/Vision-to-RC-car-Huskylens-/archive/refs/heads/main.zip), extract it to your project folder, and open **`firmware/camera_bench/camera_bench.ino`**. Keep all seven files in that folder together, including `rolling_count_peak.h`.
 2. Check GPS and RTC first in the new combined panel. Startup begins GPS UART, I2C and RTC in the reference order, then servo PWM, BNO085 and HuskyLens. Missing BNO085/HuskyLens does not suppress GPS diagnostics or clock synchronization.
 3. Add HuskyLens SDA21/SCL22 with its working 5 V supply and shared ground. It shares I2C with the RTC. Teach Object Recognition ID 1.
 4. Add the servo white signal to GPIO27, red to its separate regulated 5 V supply and black to that supply's negative/common ESP32 GND. Use the newly selected 500-2300 us trial window, 5 us search and 10 us tracking.

@@ -73,7 +73,7 @@ The BNO085 breakout is now user-confirmed Adafruit. The RTC board variant and Aa
 ## Bring-up order
 
 1. Retain the user-reported working GPS/RTC wiring: GPS TXD -> GPIO16, RXD -> GPIO17, carrier VCC 5 V and common GND; RTC on SDA21/SCL22. Keep `firmware/gps_clock_bench/gps_clock_bench.ino` as the standalone reference.
-2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**. Download all six files in `firmware/camera_bench`.
+2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**. Download all seven files in `firmware/camera_bench`, including `rolling_count_peak.h`.
 3. Upload `camera_bench.ino` with its default `ENABLE_PERSON_GEOLOCATION = 1`. The combined startup now begins GPS, then I2C and RTC, before initializing the servo, IMU and camera. Check GPS `FIX` and RTC `UTC+02:00` in the two-second status panel; `d` requests a snapshot.
 4. Add HuskyLens on the same I2C bus, with its working 5 V supply. Teach Object Recognition ID 1. Add the separately powered GPIO27 servo and verify 5 us search / 10 us tracking. The combined main loop does not copy the reference sketch's one-second delay.
 5. Follow [the BNO085 first-test guide](bno085-bench.md) and connect SPI using the table above, including both mode straps, INT, RST and common ground. Mount it rigidly on the chassis and verify changing orientation independently of camera motion. Missing IMU initialization leaves GPS/RTC/camera diagnostics running; restart after correcting its wiring.

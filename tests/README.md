@@ -1,5 +1,15 @@
 # Camera calculation checks
 
+## Rolling one-minute detection peak
+
+`rolling_count_peak_checks.cpp` evaluates the production rolling-window algorithms with a literal queue adapter in C++14. Twelve assertions cover unavailable history, immediate observation, exact 60-second expiry, equal-peak refresh, lower counts not extending an old peak, fallback to remaining observations, measured zero versus missing data, long gaps and millis rollover. Two assertions compare 160 deterministic observations (including missing frames) with an independent brute-force full-window scan, with and without timer rollover.
+
+```powershell
+xtensa-esp32-elf-g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/rolling_count_peak_checks.cpp
+```
+
+Result: all 12 passed with installed Espressif GCC 8.4.0. Both sketch modes also passed real-core source checks on Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17, including the production std::deque adapter. No physical camera observation or full local firmware link is claimed for this update.
+
 ## Target confirmation and operator messages
 
 `stable_target_gate_checks.cpp` evaluates eight real state-machine scenarios at compile time with C++14. It checks the exact two-second threshold, reset on missing or sparse observations, changed IDs, no duplicate report, rearming, waiting for valid navigation, stale observations and timer rollover. The production header falls back to ordinary method evaluation in C++11 builds.

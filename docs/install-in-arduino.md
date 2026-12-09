@@ -1,12 +1,13 @@
 # Install the combined camera and sensor sketch
 
-Download and extract the complete project ZIP into a permanent writable folder. Keep **all six files** together:
+Download and extract the complete project ZIP into a permanent writable folder. Keep **all seven files** together. This update adds `rolling_count_peak.h`; replacing only the `.ino` is not sufficient:
 
 ```text
 firmware/camera_bench/
   camera_bench.ino
   camera_geometry.h
   stable_target_gate.h
+  rolling_count_peak.h
   navigation_math.h
   person_navigation.h
   person_navigation_config.h

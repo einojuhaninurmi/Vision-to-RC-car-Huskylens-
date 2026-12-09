@@ -68,7 +68,7 @@ An earlier manual test reported 1300/1700 us without visible movement, including
 
 ## Install and start
 
-1. Download the entire project and keep all **six** files in `firmware/camera_bench` together.
+1. Download the entire project and keep all **seven** files in `firmware/camera_bench` together.
 2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit** in Arduino Library Manager.
 3. Open `camera_bench.ino`, choose ESP32 Dev Module and the actual USB port, then Verify and Upload.
 4. Open Serial Monitor at **115200 baud**, with **Newline** or **Both NL & CR**.
@@ -122,7 +122,7 @@ At a measured 3.0 m, wait for a stable, centered, horizontally unclipped target 
 
 ### Multiple people
 
-For [multiple-person setup and tests](multiple-people.md), keep Object Recognition and teach the person class as ID 1. Enable Learn Multiple on HuskyLens. The new `PEOPLE` line counts every valid ID-1 box before the existing minimum-size and target-association tracking filters. Range and servo control still use only the selected box. The default continuous-search mode reacquires another eligible person after the selected track is lost. IDs in this algorithm are learned classes, not guaranteed individual identities.
+For [multiple-person setup and tests](multiple-people.md), keep Object Recognition and teach the person class as ID 1. Enable Learn Multiple on HuskyLens. The `PEOPLE` line counts every valid ID-1 box before the existing minimum-size and target-association tracking filters. `PEAK60S` separately shows the highest simultaneous count observed in the last 60 seconds. A lower live count does not extend an old peak; repeated equal peaks refresh their own last-seen time. Expiry falls back to the highest remaining observation rather than clearing the whole history. Failed camera frames leave this RAM history intact until it ages out, while the live count becomes unavailable. Range and servo control still use only the selected box. The default continuous-search mode reacquires another eligible person after the selected track is lost. IDs in this algorithm are learned classes, not guaranteed individual identities.
 
 ### 3. Camera yaw and chassis heading
 
