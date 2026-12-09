@@ -128,3 +128,7 @@ For the hold-after-acquisition update, the currently installed board package is 
 ### Confirmed motion observation, 2026-12-08
 
 The user reports that the 500-2000 us search/follow test with 5 us steps now physically moves the servo and tracks the target. The user then requested 10 us tracking while retaining 5 us search. That new setting passed source syntax on both installed ESP32 core packages; it is not yet a physical 10 us result. The posted log still shows GPS without a fix, IMU unavailable and RTC waiting for GPS UTC.
+
+## Working GPS/RTC reference, 2026-12-09
+
+The user now reports GPS and clock working with UART2 RX16/TX17, I2C SDA21/SCL22 and RTC UTC+2 in the supplied standalone sketch. The combined source adopts that GPS wiring, GPS -> I2C -> RTC startup order and configurable local clock offset. Camera tracking parameters remain unchanged. See [the baseline and staged integration](gps-clock-baseline.md); the newly integrated revision still needs a physical test.

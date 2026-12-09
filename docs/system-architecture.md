@@ -35,19 +35,19 @@ Keep the existing vision-board GPS assignment and the previously tested Grove ra
 
 | Connection | Proposed pins | Status |
 | --- | --- | --- |
-| Vision ESP32 GPS UART2 | RX26 / TX disabled, 9600 baud | Already configured in optional navigation code |
-| Vision ESP32 local UART1 | RX16 / TX17 | Proposed; no inter-board UART code added yet |
+| Vision ESP32 GPS UART2 | RX16 / TX17, 9600 baud | User-reported working GPS/RTC reference; now configured in combined build |
+| Vision ESP32 local UART1 | RX26 / TX25 | Updated proposal; no inter-board UART code added yet |
 | Drive ESP32 local UART2 | RX26 / TX27 | Proposed; no drive code added yet |
 | Drive ESP32 Grove UART1 | RX16 / TX17 | Reuses the historical single-module test assignment |
 | Remote ESP32 Grove UART1 | RX16 / TX17 | Reuses the historical single-module test assignment |
 
 For the proposed local cable:
 
-- Vision GPIO17 (TX) goes to drive GPIO26 (RX).
-- Vision GPIO16 (RX) receives from drive GPIO27 (TX).
+- Vision GPIO25 (TX) goes to drive GPIO26 (RX).
+- Vision GPIO26 (RX) receives from drive GPIO27 (TX).
 - Connect the board grounds and use 3.3 V UART logic.
 
-On the vision board, GPIO26 belongs to GPS RX and GPIO27 belongs to servo PWM. Leave GPS RXD disconnected. Identical GPIO numbers on different ESP32 boards are separate electrical pins. Do not connect the proposed local UART to the vision GPS pins. Agree on and test a local UART baud rate in both future firmwares; none is silently configured by this document.
+On the vision board, GPIO16/17 now belong to GPS and GPIO27 belongs to servo PWM. GPIO25/26 are only a future-link proposal, updated to avoid the GPS conflict. GPS RXD connects to GPIO17 as in the working reference. Identical GPIO numbers on different ESP32 boards are separate electrical pins. Do not connect the proposed local UART to the vision GPS pins. Agree on and test a local UART baud rate in both future firmwares; none is silently configured by this document.
 
 Seeed documents the Grove radio's UART interface and a two-radio point-to-point example in the [Grove LoRa guide](https://wiki.seeedstudio.com/Grove_LoRa_Radio/). That confirms the intended interface, not success of this project's radio test. Only a response from one module has been observed here.
 
@@ -68,7 +68,7 @@ Drive-motor stop behavior must live on the **drive ESP32**. Missing or stale val
 
 ## If LoRa is required on both car boards
 
-That is also possible, but preserving the original remote ESP32 means **three ESP32 boards and three LoRa modules**: remote, drive and vision. Each radio node needs addressing and coordinated transmissions. Do not treat three radios as two independent simultaneous point-to-point links on the same settings. The existing camera pin reservation can then be used for its own radio instead of the local UART.
+That is also possible, but preserving the original remote ESP32 means **three ESP32 boards and three LoRa modules**: remote, drive and vision. Each radio node needs addressing and coordinated transmissions. Do not treat three radios as two independent simultaneous point-to-point links on the same settings. The proposed vision GPIO25/26 pair could then be assigned to its own radio instead of the local UART, after topology and pin confirmation; GPIO16/17 remain assigned to GPS.
 
 An arrangement with only **two ESP32 boards total** can put vision on one and drive/PS4 Bluetooth on the other, but the operator's PS4 connection is then directly to the car and depends on that Bluetooth link. It does not preserve the original remote-ESP32-to-car LoRa control arrangement.
 

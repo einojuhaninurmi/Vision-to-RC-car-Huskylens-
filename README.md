@@ -2,7 +2,7 @@
 
 An ESP32 robot car project with planned DualShock 4 control over LoRa and a separate FPV video link.
 
-**Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is now **GPIO27**; GPS receives on **GPIO26**, with GPS RXD left disconnected.
+**Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is **GPIO27**. The user-reported working GPS/RTC baseline uses **GPS TXD -> GPIO16, GPS RXD -> GPIO17**, 9600 baud, and RTC **UTC+2**. The combined sketch now uses that wiring and startup order; see the [GPS/RTC baseline and integration steps](docs/gps-clock-baseline.md).
 
 The current requested motion test scans whenever learned ID 1 is missing and follows it when visible. Search uses fixed **5 us increments** and tracking uses **10 us increments** within **500-2000 us**. `continuousSearchTest = true` enables this repeated search/follow test; set it false for the earlier hold-after-acquisition policy. While a target is visible, the firmware keeps one spatially consistent box and smooths its center. Centering stops inside +/-15 px and resumes only beyond +/-22 px to reduce jitter. Send `s` with a newline to explicitly restart search. Serial Monitor reports box geometry and width-based estimated range in combined mode. Send `c 300` with a newline while the target is centered at a measured 300 cm to calibrate its width model. The earlier AprilTag-only mode retains height-based relative range; see [distance estimation](docs/distance-estimation.md).
 
@@ -10,7 +10,7 @@ The user has now confirmed physical servo motion and tracking with the preceding
 
 ## GPS-only diagnosis
 
-Use the [standalone GPS test](docs/gps-test.md) when the combined bench receives NMEA but reports `NO FIX`, or when an older GPS sketch prints nothing. Open `firmware/gps_raw_test/gps_raw_test.ino`: it forwards all GPS UART bytes to Serial Monitor at **115200 baud**, including messages sent without a position fix. It keeps GPS TXD on **GPIO26**, leaves GPS RXD disconnected, and does not initialize the other sensors or servo.
+Use the [standalone GPS test](docs/gps-test.md) when the combined bench receives NMEA but reports `NO FIX`, or when an older GPS sketch prints nothing. Open `firmware/gps_raw_test/gps_raw_test.ino`: it forwards all GPS UART bytes to Serial Monitor at **115200 baud**, including messages sent without a position fix. It uses the same **GPS TXD -> GPIO16 / RXD -> GPIO17** wiring as the working reference and does not initialize the other sensors or servo.
 
 ## Controller separation
 
@@ -18,7 +18,7 @@ The current camera/navigation firmware contains **no drive-motor, PS4 or LoRa co
 
 ## Start here
 
-The active sketch now defaults to the combined sensor bench: `ENABLE_PERSON_GEOLOCATION = 1`. It prints a grouped status panel every two seconds, including when no target is visible or HuskyLens is unavailable. Send `v` for the detailed raw counters and `d` for an immediate panel. Invalid GPS calendar values are shown as unavailable. Use `p 1500` for a manual servo hold, `a` to resume automatic motion, `d` for diagnostics, and `t` to manually repeat the GPS-to-RTC synchronization. By default the DS3231 is set automatically once per boot after a fresh GPS position and valid UTC time arrive; it is not set from placeholders or compilation time. See [the complete test sequence](docs/sensor-bench.md).
+The active sketch now defaults to the combined sensor bench: `ENABLE_PERSON_GEOLOCATION = 1`. It prints a grouped status panel every two seconds, including when no target is visible or HuskyLens is unavailable. Send `v` for the detailed raw counters and `d` for an immediate panel. Invalid GPS calendar values are shown as unavailable. Use `p 1500` for a manual servo hold, `a` to resume automatic motion, `d` for diagnostics, and `t` to manually repeat the GPS-to-RTC synchronization. By default the DS3231 is set automatically once per boot after a fresh GPS position and valid UTC time arrive, storing GPS UTC plus `RTC_UTC_OFFSET_HOURS = 2` as in the working reference. Set 3 for summer time; there is no automatic DST. Invalid calendars and compilation-time placeholders are not used. See [the complete test sequence](docs/sensor-bench.md).
 
 Confirmed target reports now require **two seconds of continuous tracking** and a current valid calibrated position. The [report specification](docs/target-reports.md) describes the one-report policy and receiver-side MGRS display. This is currently a USB serial preview; LoRa/inter-board transport is not yet implemented.
 
@@ -64,6 +64,8 @@ esp32-robot-car/
       navigation_math.h             Width range, bearing and local coordinate projection
       person_navigation.h           Optional BNO085/GPS data and calibration gates
       person_navigation_config.h    Confirmed bench pins and measured-calibration settings
+    gps_clock_bench/
+      gps_clock_bench.ino            User-reported working GPS/RTC reference, RX16/TX17
     gps_raw_test/
       gps_raw_test.ino              Standalone raw GPS UART diagnostics
   docs/
@@ -77,6 +79,7 @@ esp32-robot-car/
     navigation-wiring.md            Full wiring diagram and person-navigation setup
     sensor-bench.md                 Combined sensor diagnostics and test sequence
     gps-test.md                     GPS-only installation and raw-message test
+    gps-clock-baseline.md            Working GPS/RTC wiring and staged sensor integration
   tests/
     camera_geometry_checks.cpp      Compile-time regression checks
     navigation_math_checks.cpp      Projection and calibrated-yaw regression checks

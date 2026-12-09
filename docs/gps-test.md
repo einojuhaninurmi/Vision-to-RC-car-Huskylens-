@@ -1,6 +1,6 @@
 # GPS-only raw-message test
 
-This standalone sketch shows what the GT-U7 sends even when it has no valid position. The older `Koordinaatti_MGRS` sketch prints only valid coordinates, so a quiet Serial Monitor there does not distinguish missing UART data from a missing position fix.
+This standalone sketch shows what the GT-U7 sends even when it has no valid position. It now matches the [user-reported working GPS/RTC reference](gps-clock-baseline.md): GPS TXD -> GPIO16 and GPS RXD -> GPIO17. The older `Koordinaatti_MGRS` sketch prints only valid coordinates, so a quiet Serial Monitor there does not distinguish missing UART data from a missing position fix.
 
 ## Wiring
 
@@ -8,10 +8,10 @@ Keep the current bench wiring:
 
 | Connection | ESP32 connection |
 | --- | --- |
-| GT-U7 TXD | GPIO26 |
-| GT-U7 RXD | Disconnected |
+| GT-U7 TXD | GPIO16 |
+| GT-U7 RXD | GPIO17 (3.3 V UART logic) |
 | GT-U7 GND | Common ESP32 ground |
-| GT-U7 supply | Existing suitable regulated supply |
+| GT-U7 supply | Regulated 5 V at the documented carrier's VCC |
 | Servo SIG | GPIO27; this test does not drive it |
 
 GPS UART is 9600 baud, 8N1. The test does not send configuration commands to the GPS. The other devices may stay connected for an initial comparison, but their electrical load or interference is still present while powered. This is a software-isolation test, not proof that the supply and antenna are working correctly.
@@ -27,7 +27,7 @@ GPS UART is 9600 baud, 8N1. The test does not send configuration commands to the
 
 ## Read the result
 
-- `GPS: NO UART DATA`: no bytes have reached this sketch. Check GPS power, common ground, TXD -> GPIO26 and 9600 baud.
+- `GPS: NO UART DATA`: no bytes have reached this sketch. Check GPS power, common ground, TXD -> GPIO16 and 9600 baud.
 - `GPS: UART SILENT`: bytes arrived earlier, but none have arrived for at least three seconds.
 - Readable NMEA sentences show UART activity. The sketch forwards raw data; it does not validate checksums or infer position validity.
 - GGA describes fix status and satellites used. GSV describes satellites in view and their reported signal levels. RMC includes navigation validity, UTC and date when available. See the [u-blox 6 protocol specification](https://content.u-blox.com/sites/default/files/products/documents/u-blox6_ReceiverDescrProtSpec_%28GPS.G6-SW-10018%29_Public.pdf).

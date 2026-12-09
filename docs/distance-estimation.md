@@ -1,12 +1,12 @@
 # Bounding-box distance estimation
 
-This document describes the default **AprilTag/height-reference mode** (`ENABLE_PERSON_GEOLOCATION = 0`). The optional person mode uses **width only**, with its own moving average and calibration described in [navigation-wiring.md](navigation-wiring.md).
+This document describes the earlier **AprilTag/height-reference mode** (`ENABLE_PERSON_GEOLOCATION = 0`). The current default combined mode uses Object Recognition ID 1 and **width only**, with its own moving average and calibration described in [navigation-wiring.md](navigation-wiring.md).
 
 ## What the camera measures
 
 HuskyLens supplies a box center, width, and height in pixels. The sketch derives its left, right, top, bottom, and area. Pan centering uses the horizontal box center; box area is reported for diagnostics.
 
-The active algorithm is still **AprilTag recognition for learned ID 1**. It does not detect a person's body. If the person carries the tag, the reported range refers approximately to that tag, with any offset from the person left unmodeled. DFRobot documents this mode in its [Tag Recognition guide](https://wiki.dfrobot.com/sen0305/docs/22646).
+In this earlier mode, the active algorithm is **AprilTag recognition for learned ID 1**. It does not detect a person's body. If the person carries the tag, the reported range refers approximately to that tag, with any offset from the person left unmodeled. DFRobot documents this mode in its [Tag Recognition guide](https://wiki.dfrobot.com/sen0305/docs/22646).
 
 ## Calibration in Serial Monitor
 

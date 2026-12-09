@@ -170,7 +170,8 @@ void printHelp() {
   Serial.printf("          p <us> = manual hold (%d..%d); a = resume automatic mode.\n",
                 minPulseUs, maxPulseUs);
 #if ENABLE_PERSON_GEOLOCATION
-  Serial.println("          t = set DS3231 from fresh GPS UTC; d = status; v = raw diagnostics.");
+  Serial.println("          t = set DS3231 from GPS with configured UTC offset;");
+  Serial.println("          d = status; v = raw diagnostics.");
 #endif
   Serial.println(continuousSearchTest
                      ? "Continuous search test ON: scan when ID 1 is missing; follow when visible."
@@ -540,6 +541,13 @@ bool initializeCamera(uint32_t now) {
 void setup() {
   Serial.begin(115200);
 
+#if ENABLE_PERSON_GEOLOCATION
+  personNavigation.beginGPSAndClock();
+#else
+  Wire.begin(personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
+  Wire.setTimeOut(50);
+#endif
+
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   const bool pwmReady = ledcAttach(servoPin, 50, pwmBits);
 #else
@@ -557,12 +565,10 @@ void setup() {
   }
 
   setServoPulse(centerPulseUs);
-  Wire.begin(personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
-  Wire.setTimeOut(50);
   Serial.printf("Bench pins: servo=%d, I2C SDA=%d SCL=%d.\n",
                 servoPin, personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
 #if ENABLE_PERSON_GEOLOCATION
-  personNavigation.begin();
+  personNavigation.beginIMU();
   Serial.println("Combined bench: Object Recognition, learned ID 1; compact status every 2 s.");
 #else
   Serial.println("Camera-only bench: learned AprilTag ID 1.");

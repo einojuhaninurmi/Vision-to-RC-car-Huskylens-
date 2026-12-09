@@ -29,7 +29,7 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 | Two Seeed Grove LoRa Radio 433 MHz modules | Control packets between ESP32 boards | One module returned `0x12` in a UART test; two-module radio link unconfirmed |
 | L298N and motors | Vehicle drive | Outside the camera bench sketch |
 | BNO085 | Vehicle orientation | SPI reader implemented; user confirmed Adafruit STEMMA QT breakout; live operation unverified |
-| Goouuu Tech GT-U7 GPS | Vehicle position | Receive-only UART2 RX26, TX disabled, 9600 baud; GPS RXD disconnected |
+| Goouuu Tech GT-U7 GPS | Vehicle position | User reports GPS/RTC success with UART2 RX16/TX17 at 9600 baud; combined revision now follows it |
 | Radiolink 5.8 GHz analog AIO camera | Separate FPV video transmitter/camera | User-reported hardware |
 | FPV receiver | Receive the analog video | Still on the shopping list |
 
@@ -40,6 +40,8 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 - ESP32 RX: GPIO16.
 - ESP32 TX: GPIO17.
 - Observed response: `0x12` from one module.
+
+On the **vision ESP32**, GPIO16/17 now belong to GPS and cannot also be used for a radio. The historical radio assignment can remain on the separate drive/remote boards; proposed vision-link pins are GPIO25/26.
 
 This response is a historical observation. It does not by itself establish an over-the-air link, packet reliability, or successful control between two ESP32 boards. The current combined mode includes no LoRa, Bluetooth or motor control. `ENABLE_PERSON_GEOLOCATION = 1` now enables BNO085/GPS/DS3231 diagnostics by default; `0` retains the earlier AprilTag-only mode. See the [complete navigation wiring plan](navigation-wiring.md). The user also reports a High Accuracy Pi RTC; its DS3231 board identity and power wiring need confirmation. The agreed layout places the RTC on the shield I2C port and HuskyLens directly on GPIO21/22. The Aalto shield's SDA21/SCL22 routing still needs checking.
 

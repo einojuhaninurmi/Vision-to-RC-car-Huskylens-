@@ -14,18 +14,26 @@ class PersonNavigation {
  public:
   PersonNavigation() : gpsSerial_(2), bno_(personnavconfig::BNO_RESET) {}
 
-  void begin() {
-    gpsSerial_.setRxBufferSize(1024);
+  // Preserve the working reference order: GPS UART, I2C, then RTC.
+  void beginGPSAndClock() {
+    gpsSerial_.setRxBufferSize(2048);
     gpsSerial_.begin(personnavconfig::GPS_BAUD, SERIAL_8N1, personnavconfig::GPS_RX,
                      personnavconfig::GPS_TX);
-    Serial.printf("GPS UART2: RX=%d, TX=%d, baud=%lu; leave GT-U7 RXD disconnected.\n",
+    Serial.printf("GPS UART2: RX=%d, TX=%d, baud=%lu; GT-U7 TXD -> RX, RXD -> TX.\n",
                   personnavconfig::GPS_RX, personnavconfig::GPS_TX, personnavconfig::GPS_BAUD);
+    Wire.begin(personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
+    Wire.setTimeOut(50);
     rtcReady_ = rtc_.begin(&Wire);
     Serial.println(rtcReady_ ? "DS3231 found."
                             : "DS3231 not found; GPS and camera tests can continue.");
     Serial.println(personnavconfig::AUTO_SET_RTC_FROM_GPS
                        ? "RTC auto-sync enabled: first fresh GPS fix and valid UTC this boot."
                        : "RTC auto-sync disabled; use t for an explicit GPS UTC sync.");
+    Serial.printf("RTC configured offset: UTC%+03d:00 (manual winter/summer setting).\n",
+                  personnavconfig::RTC_UTC_OFFSET_HOURS);
+  }
+
+  void beginIMU() {
     Serial.println("Starting BNO085 over SPI...");
     SPI.begin(personnavconfig::BNO_SCK, personnavconfig::BNO_MISO, personnavconfig::BNO_MOSI,
               personnavconfig::BNO_CS);
@@ -257,10 +265,11 @@ class PersonNavigation {
       Serial.println("RTC status=INVALID_TIME");
       return;
     }
-    Serial.printf("RTC status=%s time=%04u-%02u-%02uT%02u:%02u:%02u basis=%s\n",
+    Serial.printf("RTC status=%s time=%04u-%02u-%02uT%02u:%02u:%02u basis=",
                   rtc_.lostPower() ? "TIME_NOT_SET" : "RUNNING",
-                  time.year(), time.month(), time.day(), time.hour(), time.minute(), time.second(),
-                  rtcUtcKnown_ ? "UTC" : "UNSPECIFIED");
+                  time.year(), time.month(), time.day(), time.hour(), time.minute(), time.second());
+    printClockBasis();
+    Serial.println();
   }
 
   // Shared verified setter: automatic policy calls once per boot; t can repeat it manually.
@@ -280,16 +289,23 @@ class PersonNavigation {
       Serial.println("RTC sync refused: invalid GPS calendar.");
       return;
     }
-    rtc_.adjust(utc);
-    const DateTime readback = rtc_.now();
-    if (!readback.isValid() || rtc_.lostPower() ||
-        readback.unixtime() < utc.unixtime() || readback.unixtime() - utc.unixtime() > 2) {
-      Serial.println("RTC UTC write could not be verified.");
+    const DateTime localTime = utc + TimeSpan(0, personnavconfig::RTC_UTC_OFFSET_HOURS, 0, 0);
+    if (!localTime.isValid()) {
+      Serial.println("RTC sync refused: shifted local calendar is outside the RTC range.");
       return;
     }
-    rtcUtcKnown_ = true;
+    rtc_.adjust(localTime);
+    const DateTime readback = rtc_.now();
+    if (!readback.isValid() || rtc_.lostPower() ||
+        readback.unixtime() < localTime.unixtime() ||
+        readback.unixtime() - localTime.unixtime() > 2) {
+      Serial.println("RTC local-time write could not be verified.");
+      return;
+    }
+    rtcTimeBasisKnown_ = true;
     rtcSyncedThisBoot_ = true;
-    Serial.println("RTC set from GPS UTC and read back; this is a seconds-level bench sync.");
+    Serial.printf("RTC set from GPS with UTC%+03d:00 offset and read back.\n",
+                  personnavconfig::RTC_UTC_OFFSET_HOURS);
   }
 
   void printTargetSummary(uint32_t now) {
@@ -354,9 +370,11 @@ class PersonNavigation {
     const bool locationFresh =
         gps_.location.isValid() && gps_.location.age() <= personnavconfig::GPS_MAX_AGE_MS;
     if (gps_.charsProcessed() == 0) {
-      Serial.println("GPS    : NO DATA | check TXD -> GPIO26 and 9600 baud");
+      Serial.printf("GPS    : NO DATA | check TXD -> GPIO%d and %lu baud\n",
+                    personnavconfig::GPS_RX, personnavconfig::GPS_BAUD);
     } else if (!gpsBytesSeen_ || now - lastGPSByteAt_ > 3000) {
-      Serial.println("GPS    : NO RECENT UART DATA | check power and TXD -> GPIO26");
+      Serial.printf("GPS    : NO RECENT UART DATA | check power and TXD -> GPIO%d\n",
+                    personnavconfig::GPS_RX);
     } else if (gps_.passedChecksum() == 0) {
       Serial.println("GPS    : data received, but no valid NMEA sentences");
     } else if (!locationFresh) {
@@ -397,15 +415,24 @@ class PersonNavigation {
                            ? "CLOCK  : FOUND, TIME NOT SET | waiting for GPS UTC (automatic)"
                            : "CLOCK  : FOUND, TIME NOT SET | t sets it after a fresh GPS fix");
       } else {
-        Serial.printf("CLOCK  : %04u-%02u-%02u %02u:%02u:%02u | %s\n", time.year(),
-                      time.month(), time.day(), time.hour(), time.minute(), time.second(),
-                      rtcUtcKnown_ ? "UTC" : "timezone unspecified");
+        Serial.printf("CLOCK  : %04u-%02u-%02u %02u:%02u:%02u | ", time.year(),
+                      time.month(), time.day(), time.hour(), time.minute(), time.second());
+        printClockBasis();
+        Serial.println();
       }
     }
     Serial.printf("CAL    : range %s | servo yaw %s | true north %s\n",
                   widthCalibrated_ ? "DONE" : "NEEDED",
                   personnavconfig::SERVO_YAW_CALIBRATED ? "DONE" : "NEEDED",
                   personnavconfig::TRUE_NORTH_HEADING_CALIBRATED ? "DONE" : "NEEDED");
+  }
+
+  void printClockBasis() const {
+    if (rtcTimeBasisKnown_) {
+      Serial.printf("UTC%+03d:00", personnavconfig::RTC_UTC_OFFSET_HOURS);
+    } else {
+      Serial.print("UNSPECIFIED (waiting for GPS sync)");
+    }
   }
 
   bool clockPresent() {
@@ -432,7 +459,7 @@ class PersonNavigation {
   uint32_t lastAutoRTCAttemptAt_ = 0;
   bool gpsBytesSeen_ = false;
   uint32_t lastGPSByteAt_ = 0;
-  bool rtcUtcKnown_ = personnavconfig::RTC_TIME_IS_UTC;
+  bool rtcTimeBasisKnown_ = personnavconfig::RTC_STORED_TIME_CONFIRMED;
   bool headingSampleAvailable_ = false;
   int headingAccuracy_ = -1;
   bool imuReady_ = false, headingValid_ = false, estimateValid_ = false;

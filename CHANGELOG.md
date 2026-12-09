@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-09 - Adopt the user-reported working GPS/RTC reference
+
+- The user reports GPS/RTC working with UART2 RX16/TX17, I2C SDA21/SCL22 and RTC time set to GPS UTC+2. Preserved an English standalone reference in `firmware/gps_clock_bench`; no RF cause is inferred for the earlier missing fixes.
+- Moved combined and raw-test GPS wiring to RX16/TX17. Begin GPS, I2C and RTC in the reference order before servo, IMU and camera initialization. Increased the combined GPS receive buffer to 2048 bytes and retained continuous polling without the standalone reference's one-second delay.
+- Store GPS UTC plus configurable `RTC_UTC_OFFSET_HOURS = 2` in the RTC, with shifted-calendar validation, readback and explicit UTC+02:00 labels. Raw GPS diagnostics stay UTC. Automatic setting remains once per boot; `t` can repeat it. The offset is manual (+3 in summer), and an existing RTC's basis remains unconfirmed until synchronization.
+- Retained servo GPIO27, 500-2000 us, 5 us search / 10 us tracking, target confirmation/calibration gates and independent sensor diagnostics. No motor or radio implementation was added.
+- Updated the integration/wiring/install guides and moved the future vision UART proposal to RX26/TX25; drive/remote radio assignments can remain on their separate boards. The topology/pins remain proposals pending confirmation before implementation.
+- Validation: eight source checks passed (combined, camera-only, GPS/RTC reference and raw GPS, each on actual Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17). Existing 92 C++11 assertions, eight C++14 gate scenarios and eight Python CSV/report tests passed. A full reference build stopped at the known esptool VCRUNTIME140.dll extraction failure before firmware generation; new combined hardware behavior is unverified.
+
 ## 2026-12-09 - Standalone GPS raw-message test
 
 - Added `firmware/gps_raw_test/gps_raw_test.ino` so GPS communication can be inspected without waiting for a valid position. Forward all received UART bytes at GPS 9600 baud to USB Serial at 115200 baud; report missing or stopped UART traffic.

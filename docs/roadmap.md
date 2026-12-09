@@ -25,7 +25,7 @@
 - [ ] Measure packet timing and loss before using the link for vehicle motion.
 - [ ] Define a control packet format and a receiver stop condition when commands become stale.
 
-Historical test settings: `Serial1`, `57600 baud`, RX GPIO16, TX GPIO17. One module responded with `0x12`; the two-radio link remains unconfirmed.
+Historical radio test settings: `Serial1`, `57600 baud`, RX GPIO16, TX GPIO17. One module responded with `0x12`; the two-radio link remains unconfirmed. The vision board now uses GPIO16/17 for GPS; its future UART/radio proposal moves to GPIO25/26.
 
 ## 3. Driver input and vehicle control
 
@@ -42,14 +42,15 @@ Historical test settings: `Serial1`, `57600 baud`, RX GPIO16, TX GPIO17. One mod
 - [x] Implement optional BNO085 SPI input and guarded width/bearing/GPS calculations.
 - [ ] Verify BNO085 breakout wiring and calibrate chassis heading to true north.
 - [x] Implement optional GT-U7 UART2 input and compatible computer-side MGRS parsing.
-- [ ] Wire and verify fresh GT-U7 fixes on the proposed GPIO26/27 assignment.
+- [x] Record user-reported GPS/RTC success with UART2 RX16/TX17 and RTC UTC+2 in the standalone reference.
+- [ ] Verify the new combined GPS/RTC/camera/IMU build on that same RX16/TX17 wiring.
 - [ ] Measure the current 270-degree servo's pulse-to-yaw calibration.
 - [ ] Check person-width range and target coordinates against measured references.
 - [ ] Integrate telemetry after the camera and drive-control baselines are documented.
 
 ## Deferred camera ideas
 
-Recorded at the user's request on 2026-12-07. Review these **after the current AprilTag camera bench is working**; the default camera mode stays in AprilTag recognition. Object Recognition is available only through the disabled-by-default person-geolocation experiment; Object Tracking and Face Recognition remain deferred.
+Recorded at the user's request on 2026-12-07. The active combined bench now uses Object Recognition ID 1 by default; AprilTag mode remains available with `ENABLE_PERSON_GEOLOCATION = 0`. Review Object Tracking, Face Recognition and independent ranging after the current combined camera/navigation bench is working.
 
 | Idea | What to evaluate later | Reference |
 | --- | --- | --- |

@@ -1,9 +1,9 @@
 #include <Arduino.h>
 
-// Current bench wiring: GT-U7 TXD -> GPIO26, GPS RXD disconnected.
+// User-reported working wiring: GT-U7 TXD -> GPIO16, RXD -> GPIO17.
 // Keep GPIO27 reserved for the servo. This sketch does not drive it.
-constexpr int GPS_RX_PIN = 26;
-constexpr int GPS_TX_PIN = -1;
+constexpr int GPS_RX_PIN = 16;
+constexpr int GPS_TX_PIN = 17;
 constexpr uint32_t GPS_BAUD = 9600;
 constexpr uint32_t USB_BAUD = 115200;
 
@@ -20,7 +20,7 @@ void setup() {
 
   Serial.println();
   Serial.println("GPS RAW TEST | USB 115200 baud | GPS 9600 baud");
-  Serial.println("WIRING: GPS TXD -> GPIO26; GPS RXD disconnected; common GND.");
+  Serial.println("WIRING: GPS TXD -> GPIO16; RXD -> GPIO17; common GND.");
   Serial.println("Raw GPS messages are printed even without a position fix.");
   Serial.println("No GPS configuration commands are sent.");
   Serial.println("Camera, servo, IMU and RTC are not initialized by this test.");
@@ -44,7 +44,7 @@ void loop() {
     lastStatusAt = now;
     Serial.println();
     if (!dataSeen) {
-      Serial.println("GPS: NO UART DATA | check power, GND, TXD -> GPIO26 and 9600 baud.");
+      Serial.println("GPS: NO UART DATA | check power, GND, TXD -> GPIO16 and 9600 baud.");
     } else {
       Serial.printf("GPS: UART SILENT | bytes received %lu | last byte %lu ms ago\n",
                     static_cast<unsigned long>(receivedBytes),

@@ -8,13 +8,13 @@
 - IMU: BNO085 9-DoF mounted on the **car chassis**, not on the moving camera. User confirmed the **Adafruit 9-DoF Orientation IMU Fusion Breakout BNO085 with STEMMA QT**.
 - GPS: user-identified **Goouuu Tech GT-U7**.
 - Clock: user-described High Accuracy Pi RTC. The existing `MGRS_kello.ino` uses `RTC_DS3231`; verify that the physical board is the Seeed DS3231 version before using its power/pin assumptions below.
-- The existing `Koordinaatti_MGRS.ino` initializes GPS UART2 at **9600 baud, RX16/TX17** and prints `lat,lon` at 115200 baud. This plan moves GPS to **RX26 with TX disabled** to keep GPIO16/17 available for the intended LoRa UART1 connection. The reference sketches were read and left unchanged.
+- The user now reports GPS/RTC working with the supplied reference: **GPS UART2 9600 baud, RX16/TX17**, shared I2C SDA21/SCL22 and RTC set to **UTC+2**. The combined build adopts those pins and the GPS -> I2C -> RTC order. The [preserved reference sketch](../firmware/gps_clock_bench/gps_clock_bench.ino) and [integration sequence](gps-clock-baseline.md) document that baseline. This observation does not establish a cause for the earlier GPIO26 test failure.
 
 The active default is now the combined Object Recognition ID-1 sensor bench, with hold-after-acquisition and independent GPS/IMU/RTC diagnostics. See [sensor-bench.md](sensor-bench.md) for the test procedure. Set `ENABLE_PERSON_GEOLOCATION = 0` only for the earlier AprilTag-only mode. Calibration flags remain false until measured. The projection produces **estimated** coordinates, not ground-truth person positions.
 
 ## Controller separation
 
-This wiring guide belongs to the **dedicated camera/navigation ESP32**, not the drive-motor controller. The camera firmware has no L298N outputs. The proposed split and the original PS4 remote imply three ESP32 boards; the radio/UART alternatives are described in [system-architecture.md](system-architecture.md). GPS remains on this board's UART2 RX GPIO26, with TX disabled. Servo PWM now owns GPIO27. GPIO16/17 is reserved for its future local drive-board UART or its own radio, depending on the selected topology.
+This wiring guide belongs to the **dedicated camera/navigation ESP32**, not the drive-motor controller. The camera firmware has no L298N outputs. The proposed split and the original PS4 remote imply three ESP32 boards; the radio/UART alternatives are described in [system-architecture.md](system-architecture.md). GPS now owns UART2 **RX16/TX17** on this board, and servo PWM owns GPIO27. Future vision-to-drive UART pins are proposed as **RX26/TX25**; no local link or radio is initialized by the camera sketch.
 
 ## Proposed signal wiring
 
@@ -24,9 +24,9 @@ All GPIO numbers below refer to ESP32 labels, not physical header row numbers. [
 | --- | --- | --- |
 | HuskyLens SDA | GPIO21 | Existing I2C bus |
 | HuskyLens SCL | GPIO22 | Existing I2C bus |
-| Servo signal | GPIO27 | User-confirmed PWM pin; keep the narrow pulse window |
-| GT-U7 TXD | GPIO26 / UART2 RX | Receive GPS NMEA data |
-| GT-U7 RXD | Disconnected | UART2 TX is disabled; GPIO27 belongs only to the servo |
+| Servo signal | GPIO27 | User-requested 500-2000 us test window; yaw still needs calibration |
+| GT-U7 TXD | GPIO16 / UART2 RX | User-reported working GPS reception |
+| GT-U7 RXD | GPIO17 / UART2 TX | Match working reference; no configuration commands are sent |
 | BNO085 SCK / SCL | GPIO18 | SPI clock |
 | BNO085 MISO / SDA | GPIO19 | Data from sensor to ESP32 |
 | BNO085 MOSI / DI | GPIO23 | Data from ESP32 to sensor |
@@ -36,7 +36,7 @@ All GPIO numbers below refer to ESP32 labels, not physical header row numbers. [
 | DS3231 RTC SDA | Shield I2C SDA | Same bus as HuskyLens; verify shield routes it to GPIO21 |
 | DS3231 RTC SCL | Shield I2C SCL | Same bus as HuskyLens; verify shield routes it to GPIO22 |
 | Grounds | Common GND | ESP32, sensors, GPS, RTC and servo supply |
-| Reserved UART1 RX / TX | GPIO16 / GPIO17 | Proposed vision-to-drive UART, or vision LoRa if that topology is selected; neither is implemented |
+| Future UART1 RX / TX | GPIO26 / GPIO25 | Proposal only; topology/pins still need confirmation before implementation |
 
 For the **Adafruit-style BNO085 pin names**, SPI uses SCL as SCK, SDA as MISO and DI as MOSI; P0 and P1 must both be high at startup. INT and RST are required for stable SPI operation. Other breakouts can expose different labels/jumpers: verify their schematic before applying this mapping. [Adafruit SPI wiring](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/arduino#spi-wiring), [mode-selection table](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/pinouts).
 
@@ -54,7 +54,7 @@ flowchart LR
   ESP <-->|"I2C: SDA21, SCL22"| HUSKY
   ESP <-->|"Shield I2C: verify SDA21, SCL22"| RTC
   ESP <-->|"SPI: SCK18, MISO19, MOSI23; CS13, INT32, RST33"| BNO
-  GPS -->|"TXD to RX26, 9600 baud"| ESP
+  GPS <-->|"TXD to RX16, RXD to TX17; 9600 baud"| ESP
   ESP -->|"PWM GPIO27"| SERVO
   POWER -->|"Model-rated supply"| SERVO
 ```
@@ -72,18 +72,13 @@ The BNO085 breakout is now user-confirmed Adafruit. The RTC board variant and Aa
 
 ## Bring-up order
 
-1. Keep `ENABLE_PERSON_GEOLOCATION` at **0** and test the updated camera hold behavior first.
-2. Test the GT-U7 alone using the existing GPS sketch. For this robot pin plan, change its setup line to:
-
-   ```cpp
-   GPSSerial.begin(9600, SERIAL_8N1, 26, 27);
-   ```
-
-   Verify NMEA reception and a valid fix with a clear sky view. Serial Monitor stays at 115200 baud. The GPS UART speed and USB monitor speed are separate settings.
-3. Wire and test BNO085 SPI, including mode straps, INT, reset, and common ground. Mount it rigidly on the chassis and verify orientation changes when the car rotates, independent of servo movement.
-4. If the RTC model is confirmed, attach it to the shield I2C port and verify its SDA21/SCL22 routing. DS3231 status/time appears in the compact two-second panel; `v` enables one-second raw diagnostics. GPS fixes directly supply position; RTC time is not required for projection. The RTC automatically sets itself once per boot after fresh GPS position and valid UTC arrive; `t` repeats the synchronization manually.
-5. Install the Arduino libraries used by the optional mode: **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**.
-6. Download the entire `firmware/camera_bench` folder, verify `ENABLE_PERSON_GEOLOCATION` is **1** (the new default) in `camera_bench.ino`, and use Verify before uploading. This selects `ALGORITHM_OBJECT_RECOGNITION`, so teach the intended person category/target as learned ID 1 in that algorithm. An AprilTag learned in another algorithm is not the same training.
+1. Retain the user-reported working GPS/RTC wiring: GPS TXD -> GPIO16, RXD -> GPIO17, carrier VCC 5 V and common GND; RTC on SDA21/SCL22. Keep `firmware/gps_clock_bench/gps_clock_bench.ino` as the standalone reference.
+2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**. Download all six files in `firmware/camera_bench`.
+3. Upload `camera_bench.ino` with its default `ENABLE_PERSON_GEOLOCATION = 1`. The combined startup now begins GPS, then I2C and RTC, before initializing the servo, IMU and camera. Check GPS `FIX` and RTC `UTC+02:00` in the two-second status panel; `d` requests a snapshot.
+4. Add HuskyLens on the same I2C bus, with its working 5 V supply. Teach Object Recognition ID 1. Add the separately powered GPIO27 servo and verify 5 us search / 10 us tracking. The combined main loop does not copy the reference sketch's one-second delay.
+5. Connect BNO085 SPI using the table above, including both mode straps, INT, RST and common ground. Mount it rigidly on the chassis and verify changing orientation independently of camera motion. Missing IMU initialization leaves GPS/RTC/camera diagnostics running; restart after correcting its wiring.
+6. The RTC stores GPS UTC plus `RTC_UTC_OFFSET_HOURS = 2` by default, once per boot after a fresh position and calendar. Set 3 for summer manually. `t` resynchronizes using the current offset; raw GPS diagnostics remain UTC. GPS position and IMU heading supply navigation directly.
+7. Calibrate width, measured servo yaw and true-north heading before target coordinates. See [the combined test guide](sensor-bench.md) and [working GPS/RTC integration steps](gps-clock-baseline.md).
 
 ## Calibration and coordinate validity
 

@@ -6,7 +6,7 @@ Test HuskyLens tracking, the camera servo, GT-U7 GPS reception, DS3231 time and 
 
 The active sketch is `firmware/camera_bench/camera_bench.ino`. It now defaults to `ENABLE_PERSON_GEOLOCATION = 1`: **Object Recognition, learned ID 1**, width-based range and independent sensor diagnostics. The earlier AprilTag mode remains available with the flag set to 0.
 
-The user confirmed **servo signal GPIO27** and no other changes to the previously discussed sensor pins. GPIO27 is therefore no longer a GPS TX pin. Hardware operation and measurement accuracy still require a physical test.
+The user confirmed **servo signal GPIO27**, then reported GPS and RTC working with **UART2 RX16/TX17** and **RTC UTC+2** in the supplied reference sketch. The combined build now adopts that GPS wiring and GPS -> I2C -> RTC startup order. The integrated revision and measurement accuracy still require a physical test; see [the preserved GPS/RTC baseline](gps-clock-baseline.md).
 
 ## Current requested motion test
 
@@ -29,8 +29,8 @@ Use GPIO labels, not physical header row numbers. Make connections with power of
 | DMS-MG90-A servo | White / PWM input | **GPIO27** |
 | Servo | Red / power + | User-reported regulated 5 V servo supply |
 | Servo | Black / GND | Servo supply negative and common ESP32 GND |
-| GT-U7 GPS | TXD | **GPIO26**, UART2 RX, 9600 baud |
-| GT-U7 GPS | RXD | **Leave disconnected** |
+| GT-U7 GPS | TXD | **GPIO16**, UART2 RX, 9600 baud |
+| GT-U7 GPS | RXD | **GPIO17**, UART2 TX, 3.3 V logic |
 | GT-U7 GPS | VCC | Regulated 5 V for the documented carrier |
 | GT-U7 GPS | GND | Common GND |
 | Adafruit BNO085 | VIN | 3V3 |
@@ -71,9 +71,9 @@ An earlier manual test reported 1300/1700 us without visible movement, including
 3. Open `camera_bench.ino`, choose ESP32 Dev Module and the actual USB port, then Verify and Upload.
 4. Open Serial Monitor at **115200 baud**, with **Newline** or **Both NL & CR**.
 5. Set HuskyLens communication to I2C. This build selects **Object Recognition**: teach the intended object/person as ID 1 in that algorithm. An AprilTag taught in Tag Recognition is not that training.
-6. Confirm the startup reports `servo=27`, GPS RX26/TX=-1 and BNO085 SPI status.
+6. Confirm the startup reports `servo=27`, GPS RX16/TX17, configured RTC UTC+02:00 and BNO085 SPI status.
 
-The firmware starts GPS and RTC/IMU checks before connecting to HuskyLens. If HuskyLens is unavailable, the servo holds and the camera connection is retried once per second; independent sensor diagnostics continue. Missing BNO085 or RTC does not prevent camera/GPS observation. Reboot after fixing a BNO085/RTC startup failure.
+Startup follows the working reference's GPS UART -> I2C -> RTC order, then initializes servo PWM, BNO085 SPI and HuskyLens. GPS polling stays active in the main loop, without the reference sketch's one-second delay. If HuskyLens is unavailable, the servo holds and the camera connection is retried once per second; independent sensor diagnostics continue. Missing BNO085 or RTC does not prevent camera/GPS observation. Reboot after fixing a BNO085/RTC startup failure.
 
 ## Commands
 
@@ -88,7 +88,7 @@ The firmware starts GPS and RTC/IMU checks before connecting to HuskyLens. If Hu
 | `s` | Explicitly restart scanning |
 | `c 300` | Calibrate the width model at a measured 300 cm |
 | `r` | Clear distance calibration |
-| `t` | Manually resynchronize the DS3231 from fresh GPS UTC; verify readback |
+| `t` | Set DS3231 from fresh GPS UTC plus the configured +2-hour offset; verify readback |
 
 Manual pulse commands outside **500-2000 us** are refused. Both `p1300` and `p 1300` work, with leading/trailing whitespace and uppercase command letters accepted. The acknowledgement includes the GPIO and PWM-write result; an unknown command is echoed in brackets so input mistakes are visible. This remains a working command window, not a verified full 270-degree range. Startup commands 1500 us and then runs the requested continuous search/follow test. Calibration values set through commands remain in RAM unless copied into the configuration.
 
@@ -100,15 +100,15 @@ A readable status block appears every **two seconds**, even without a detected t
 
 Send `d` for another snapshot or `v` to enable the earlier raw one-second diagnostics and camera-detail lines. The raw counters below are useful when diagnosing reception:
 
-- `GPS chars=...` should increase. Zero characters suggests GPS power/TXD/RX26/baud wiring needs checking.
+- `GPS chars=...` should increase. Zero characters suggests GPS power/TXD/RX16/baud wiring needs checking.
 - `checksum_ok` should increase. Characters without valid NMEA checksums suggest the wrong baud rate, signal quality or incorrect input data.
 - `fix=NO_FIX` means reception is not yet a valid location; it does not by itself mean the UART is broken. Give the antenna a clear sky view. A fix is printed with `car_lat`, `car_lon`, satellites, HDOP and age.
 - `IMU ready=1 sample=FRESH` and changing `raw_yaw_deg` show orientation samples. Rotate the chassis separately from the camera. Low-accuracy samples remain visible for diagnosis, but are not accepted as a navigation heading.
 - `RTC status=RUNNING` prints the stored calendar time. Its seconds should advance. `TIME_NOT_SET` means the DS3231 oscillator-stop flag is set; it needs setting. `MISSING` means initialization/presence failed.
 
-The clock is now **automatically set once per ESP32 boot**, after a fresh GPS position and valid fresh UTC date/time become available. It does not need a visible camera target, a working IMU, a calibrated servo or an attached computer. The GPS, ESP32 and RTC must remain wired and powered together. The success message is `RTC set from GPS UTC and read back`; failed writes can retry at most every five seconds. `t` remains available for another manual synchronization. Set `AUTO_SET_RTC_FROM_GPS = false` to restore manual-only operation.
+The clock is now **automatically set once per ESP32 boot**, after a fresh GPS position and valid fresh UTC date/time become available. It does not need a visible camera target, a working IMU, a calibrated servo or an attached computer. The GPS, ESP32 and RTC must remain wired and powered together. The default success message is `RTC set from GPS with UTC+02:00 offset and read back.`; failed writes can retry at most every five seconds. `t` remains available for another manual synchronization. Set `AUTO_SET_RTC_FROM_GPS = false` to restore manual-only operation.
 
-GPS date/time is UTC. Zero/malformed NMEA dates such as `2000-00-00` are now treated as **unavailable**, even if the GPS parser marks the date field valid. They are never printed as a valid UTC time or used to set the RTC. The RTC's existing timezone is initially `UNSPECIFIED`; the program does not assume an old local-time value is UTC before GPS synchronization. When a fresh GPS fix/date/time is available, automatic synchronization sets the RTC to UTC. Send `t` only when you want to repeat the operation. This is a seconds-level bench sync, not PPS synchronization. Set `RTC_TIME_IS_UTC` true only if the stored RTC is known to use UTC and you want that label to persist after reboot. RTC time is diagnostic and is not required for coordinate projection.
+GPS date/time and `UTC`/`gps_utc` diagnostics remain UTC. Zero/malformed dates such as `2000-00-00` are **unavailable** and cannot set the clock. As in the user-reported working sketch, the RTC stores **GPS UTC + `RTC_UTC_OFFSET_HOURS`**, default **2** (winter); set **3** for summer or **0** for UTC. This is a manual offset, not automatic daylight-saving conversion. `TimeSpan` handles midnight, month and year rollover, and readback is verified against the shifted value. An existing RTC value has basis `UNSPECIFIED` until a successful sync; set `RTC_STORED_TIME_CONFIRMED = true` only if it already uses the configured offset. Changing the offset requires another sync (`t` after a fresh fix, or reboot with auto-sync enabled). This is a seconds-level bench sync. RTC time is diagnostic and is not required for coordinate projection.
 
 ### 2. Tracking and range
 
