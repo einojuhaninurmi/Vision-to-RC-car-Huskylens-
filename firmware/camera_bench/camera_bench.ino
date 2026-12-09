@@ -81,7 +81,7 @@ constexpr uint32_t lostWaitMs = 5000;  // Spatial timeout in the earlier hold mo
 constexpr uint32_t filterResetGapMs = 250;
 
 int pulseUs = centerPulseUs;
-int sweepDirection = 1;
+int sweepDirection = 1;  // Updated by the last changed automatic tracking command.
 bool sweepPaused = false;
 bool targetLocked = false;
 bool targetSeenBefore = false;  // Cleared only by an explicit search command or reset.
@@ -406,6 +406,9 @@ void followTarget(const camera::Box& selected, uint32_t now) {
                                                     followStepUs, minPulseUs, maxPulseUs)
                             : pulseUs;
   if (nextPulse != pulseUs) {
+    // On target loss, search continues in the same pulse direction as this correction.
+    // A centered frame, manual hold or clamped zero movement keeps the previous direction.
+    sweepDirection = nextPulse > pulseUs ? 1 : -1;
     setServoPulse(nextPulse);
   }
 #if ENABLE_PERSON_GEOLOCATION
@@ -638,7 +641,8 @@ void loop() {
         sizeFilterReady = false;
         targetReportGate.reset();
         sweepPaused = false;
-        Serial.println("Target lost; resuming continuous search test.");
+        Serial.printf("Target lost; resuming search (%+d us steps).\n",
+                      sweepDirection * stepUs);
       }
       sweep(frameAt);
     }

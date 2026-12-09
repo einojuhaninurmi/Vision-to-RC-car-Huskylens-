@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-09 - Resume search in the last tracking-command direction
+
+- Updated the existing sweep direction after each automatic tracking correction that changes the clamped pulse command. Losing ID 1 now resumes the 5 us search in that direction; centered, manual-held and clamped-zero updates retain the previous direction.
+- Retained normal endpoint pause/reversal, 500-2000 us limits, 10 us tracking, 40 ms nominal updates, camera-error hold and target-report resets. The loss message now includes the signed search increment.
+- Recorded the user's physical confirmation of 5 us search / 10 us tracking and a close range estimate at one unspecified distance. This does not establish completed calibration. Integrated GPS/RTC remains untested in that report, with GPS NO FIX in the panel.
+- Validation: combined and camera-only source checks passed with installed Arduino-ESP32 4.0.0 (LEDC pin API) and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 (LEDC channel API). All 51 existing geometry/control/range assertions passed. The new direction behavior needs a physical test; full linking remains blocked by the known local esptool extraction issue.
+
 ## 2026-12-09 - Adopt the user-reported working GPS/RTC reference
 
 - The user reports GPS/RTC working with UART2 RX16/TX17, I2C SDA21/SCL22 and RTC time set to GPS UTC+2. Preserved an English standalone reference in `firmware/gps_clock_bench`; no RF cause is inferred for the earlier missing fixes.

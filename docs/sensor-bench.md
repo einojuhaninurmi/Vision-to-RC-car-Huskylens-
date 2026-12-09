@@ -12,9 +12,11 @@ The user confirmed **servo signal GPIO27**, then reported GPS and RTC working wi
 
 `continuousSearchTest = true` in `camera_bench.ino` now makes the camera servo scan whenever ID 1 is missing, follow while it is visible, and immediately resume scanning when it disappears. `stepUs` remains **5 us** and `followStepUs` is now **10 us**, with limits **500-2000 us**, a 1500 us startup command, nominal 40 ms updates and the existing one-second endpoint pause. GPIO27 remains the servo output.
 
+After a tracking correction actually changes the pulse command, its sign becomes the next search direction. On loss, the scan continues that way; centered frames, manual hold and a correction clamped to no movement do not overwrite it. With no tracking movement yet, the previous search direction remains. Endpoints retain their normal pause/reversal. The loss message prints the signed search step (`+5` or `-5` us).
+
 Search releases the old box association so a new ID-1 detection is not excluded by the previous box position. Reacquisition starts a new track and its two-second report confirmation. Set `continuousSearchTest = false` to restore the earlier hold-after-acquisition policy; this does not change the separately configured pulse window or steps. `p <us>` still pauses automatic motion, and `a` resumes the chosen mode. Camera communication failures still hold the command.
 
-The wider range was explicitly requested for testing. Test with unobstructed mechanics; these commands do not establish actual camera yaw or full rated travel. The user has confirmed physical servo motion and tracking with the previous 5 us tracking setting. The new 10 us tracking setting still needs a physical test.
+The wider range was explicitly requested for testing. Test with unobstructed mechanics; these commands do not establish actual camera yaw or full rated travel. The user now confirms physical servo motion and tracking with 5 us search / 10 us tracking. They also report a close range estimate at one unspecified distance. The new direction-memory change is source-checked and still needs its own physical test; range accuracy at multiple distances remains unverified.
 
 ## Wiring
 

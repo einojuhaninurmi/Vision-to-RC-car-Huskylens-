@@ -46,7 +46,7 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 4. With the default `continuousSearchTest = true`, scan whenever no eligible ID-1 box is visible. Sweep between the configured limits with the existing one-second pause at each endpoint.
 5. On acquisition choose the largest valid ID-1 box, then prefer the nearest compatible box while it remains visible. Keep the existing size/position gate and 0.35 center smoothing.
 6. Replace search motion with centering corrections while the target is visible. Stop correcting inside +/-15 px; resume beyond +/-22 px. Only one selected box commands the servo per update.
-7. If the target disappears in continuous-test mode, release the old box association, reset the track report gate and resume search immediately. A later acquisition starts a new track/confirmation period.
+7. If the target disappears in continuous-test mode, release the old box association, reset the track report gate and resume search immediately in the pulse direction of the last nonzero automatic tracking correction. With no tracking movement yet, retain the previous sweep direction. Centered/manual/clamped-zero updates do not overwrite it. Endpoints still pause and reverse normally. A later acquisition starts a new track/confirmation period.
 8. With `continuousSearchTest = false`, retain the earlier behavior: scan only before first acquisition or after `s`; missing targets then hold indefinitely, and the five-second timeout releases spatial association only.
 9. `p <us>` overrides either mode with manual hold. `a` resumes the selected automatic policy. `s` exits manual hold and restarts search explicitly.
 10. Camera communication failure holds the previous pulse in both policies. Sensor status continues, with a connection retry once per second.
@@ -77,7 +77,7 @@ The 5 us search and 10 us tracking values are pulse-command increments, not phys
 4. Confirm HuskyLens is in I2C mode and that the AprilTag has been learned as ID 1. Observe the startup position and initial search.
 5. Put the tag near the center. Check that the servo holds position inside the deadband.
 6. Move the tag slightly to the left, then slightly to the right. Check that camera movement brings the tag back toward the center. If it moves away, stop the test and reverse `followDirection` before retrying.
-7. Remove the tag after a successful sighting for more than five seconds. Check that the servo stays at the same command and the state remains `HOLD`, without a new sweep. Bring the tag back into the image and check that centering resumes. Move it near the 15-22 px boundary to check the settled deadband. Send `s` with a newline only when you want to restart scanning.
+7. In the default continuous-search mode, move the target out of view after a tracking correction. Verify that search continues in the same servo-command direction, then repeat in the opposite direction. A centered acquisition with no correction should retain the earlier sweep direction. At each pulse endpoint, verify the existing pause/reversal. If testing `continuousSearchTest = false`, instead verify indefinite hold after loss and use `s` to restart scanning. Move near the 15-22 px boundary to check centering hysteresis.
 8. Present another learned ID and confirm it is ignored. If using duplicate ID-1 tags, check continuity with an extra larger box; identical crossing targets remain ambiguous.
 9. Keep the target fully in frame, center it, measure its distance, and follow the [range calibration procedure](distance-estimation.md). Check a second measured distance and edge clipping.
 10. Record the observed results below. Change one tuning parameter at a time.
@@ -132,3 +132,11 @@ The user reports that the 500-2000 us search/follow test with 5 us steps now phy
 ## Working GPS/RTC reference, 2026-12-09
 
 The user now reports GPS and clock working with UART2 RX16/TX17, I2C SDA21/SCL22 and RTC UTC+2 in the supplied standalone sketch. The combined source adopts that GPS wiring, GPS -> I2C -> RTC startup order and configurable local clock offset. Camera tracking parameters remain unchanged. See [the baseline and staged integration](gps-clock-baseline.md); the newly integrated revision still needs a physical test.
+
+## Last-tracking-direction search, 2026-12-09
+
+The user now confirms that the updated combined sketch physically moves and tracks with 5 us search / 10 us tracking. Range was reported close at one unspecified distance; no measured multi-distance calibration is inferred. The posted 40-second panel still reports GPS NO FIX, and the user has not yet tested the integrated GPS/clock in this run.
+
+Search now takes its direction from the last automatic tracking correction that changed the pulse command. This follows the commanded servo movement, including `followDirection`, rather than treating image-left/right as a physical angle. Manual motion, a centered frame and a blocked/clamped-zero correction do not seed a new direction. If no tracking movement exists, the previous search direction is retained. The existing pulse bounds and endpoint reversal remain active.
+
+Validation: combined and camera-only source syntax passed with actual Arduino-ESP32 4.0.0 (LEDC pin API) and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 (LEDC channel API); all 51 existing geometry/control/range assertions passed. Full firmware linking remains subject to the known esptool DLL extraction issue. The new search-direction behavior still needs a physical bench observation.
