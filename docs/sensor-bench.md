@@ -98,7 +98,7 @@ Manual pulse commands outside **500-2300 us** are refused. Both `p1300` and `p 1
 
 ### 1. Sensor status without a camera target
 
-A readable status block appears every **two seconds**, even without a detected target. It shows camera state, the GPIO27 PWM command/frequency, GPS reception/fix, IMU startup/sample quality, clock state, calibration requirements and USB report status. PWM feedback is software/peripheral state, not measured physical movement.
+A readable status block appears every **two seconds**, even without a detected target. It now includes `PEOPLE` (valid ID-1 box count) or `unavailable` for a failed/stale camera frame. It shows camera state, the GPIO27 PWM command/frequency, GPS reception/fix, IMU startup/sample quality, clock state, calibration requirements and USB report status. PWM feedback is software/peripheral state, not measured physical movement.
 
 Send `d` for another snapshot or `v` to enable the earlier raw one-second diagnostics and camera-detail lines. The raw counters below are useful when diagnosing reception:
 
@@ -119,6 +119,10 @@ Show learned ID 1. Check that the selected box center moves toward x=160. Tracki
 The status contains box width/height, filtered center, pixel error, servo pulse, smoothed width, estimated range and navigation gate. Spatial box matching reduces switches between detections but cannot prove the identity of two overlapping/crossing people of the same learned class. Person mode uses **width only**, averaged over five observations. Left/right clipping invalidates width.
 
 At a measured 3.0 m, wait for a stable, centered, horizontally unclipped target and at least 300 ms without a servo command change, then send `c 300`. Check the reported range at another measured distance. The default 0.45 m width is an assumed person-box reference, not a measurement of every person's shoulders.
+
+### Multiple people
+
+For [multiple-person setup and tests](multiple-people.md), keep Object Recognition and teach the person class as ID 1. Enable Learn Multiple on HuskyLens. The new `PEOPLE` line counts every valid ID-1 box before the existing minimum-size and target-association tracking filters. Range and servo control still use only the selected box. The default continuous-search mode reacquires another eligible person after the selected track is lost. IDs in this algorithm are learned classes, not guaranteed individual identities.
 
 ### 3. Camera yaw and chassis heading
 

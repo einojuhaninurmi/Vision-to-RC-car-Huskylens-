@@ -89,6 +89,9 @@ bool trackingActive = false;
 bool targetVisible = false;
 bool cameraResponsive = false;
 bool cameraReady = false;
+int detectedBoxCount = 0;
+bool detectionCountValid = false;
+uint32_t lastDetectionCountAt = 0;
 bool manualServoHold = false;
 bool servoPwmHealthy = false;
 bool verboseLogging = false;
@@ -329,6 +332,7 @@ void readSerialCommands(uint32_t now) {
 
 // Consume every result so camera result order does not decide the target each frame.
 bool selectTarget(camera::Box& selected) {
+  detectedBoxCount = 0;
   bool found = false;
   int bestScore = 0;
   while (huskylens.available()) {
@@ -338,6 +342,10 @@ bool selectTarget(camera::Box& selected) {
     }
     const camera::Box candidate(result.ID, result.xCenter, result.yCenter, result.width,
                                 result.height);
+    // Count valid ID-1 boxes even when they are too small or too far away to follow.
+    if (camera::valid(candidate, 1)) {
+      ++detectedBoxCount;
+    }
     if (!camera::valid(candidate, minimumBoxSizePx) ||
         (targetLocked && !camera::canAssociate(candidate, targetBox, associationMaxJumpPx))) {
       continue;
@@ -434,6 +442,25 @@ void followTarget(const camera::Box& selected, uint32_t now) {
 #endif
 }
 
+// A failed/stale camera frame is unknown, not a measured zero-person frame.
+bool detectionCountFresh(uint32_t now) {
+  return cameraReady && cameraResponsive && detectionCountValid &&
+         uint32_t(now - lastDetectionCountAt) <= filterResetGapMs;
+}
+
+void printDetectionCount(uint32_t now) {
+#if ENABLE_PERSON_GEOLOCATION
+  const char* label = "PEOPLE";  // Teach the person class as ID 1 in Object Recognition.
+#else
+  const char* label = "TAGS";
+#endif
+  if (detectionCountFresh(now)) {
+    Serial.printf("%-7s: %d detected boxes | learned ID %d\n", label, detectedBoxCount, tagId);
+  } else {
+    Serial.printf("%-7s: unavailable (camera frame missing or stale)\n", label);
+  }
+}
+
 void logStatus(uint32_t now) {
   if (!verboseLogging || now - lastLogAt < 500) {
     return;
@@ -494,9 +521,10 @@ void printDashboard(uint32_t now) {
                   targetBox.id, filteredCenterX, filteredCenterX - imageCenterX,
                   trackingActive ? "CENTERING" : "HOLDING");
   } else {
-    Serial.printf("CAMERA : ID 1 not visible | %s\n",
+    Serial.printf("CAMERA : no selected ID 1 target | %s\n",
                   searchAllowed() ? "SEARCHING" : "HOLDING POSITION");
   }
+  printDetectionCount(now);
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   const double frequency = ledcReadFreq(servoPin);
 #else
@@ -526,6 +554,7 @@ bool initializeCamera(uint32_t now) {
   lastCameraProbeAt = now;
   cameraReady = false;
   cameraResponsive = false;
+  detectionCountValid = false;
   if (!huskylens.begin(Wire)) {
     Serial.println("HuskyLens unavailable; holding servo, retrying in 1 s. Sensor logs continue.");
     return false;
@@ -605,6 +634,7 @@ void loop() {
   targetVisible = false;
   // A communication failure holds the last command and invalidates fresh-range reporting.
   if (!huskylens.requestBlocks(tagId)) {
+    detectionCountValid = false;
     targetReportGate.missing();
     cameraResponsive = false;
     cameraReady = false;
@@ -628,7 +658,10 @@ void loop() {
   }
 
   camera::Box selected;
-  if (selectTarget(selected)) {
+  const bool selectedTargetFound = selectTarget(selected);
+  lastDetectionCountAt = frameAt;
+  detectionCountValid = true;
+  if (selectedTargetFound) {
     followTarget(selected, frameAt);
   } else {
     targetReportGate.missing();

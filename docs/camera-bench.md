@@ -50,7 +50,7 @@ An older saved sketch, `Huskykamera_servo_toimivaseuranta.ino`, was also inspect
 8. With `continuousSearchTest = false`, retain the earlier behavior: scan only before first acquisition or after `s`; missing targets then hold indefinitely, and the five-second timeout releases spatial association only.
 9. `p <us>` overrides either mode with manual hold. `a` resumes the selected automatic policy. `s` exits manual hold and restarts search explicitly.
 10. Camera communication failure holds the previous pulse in both policies. Sensor status continues, with a connection retry once per second.
-11. The two-second compact panel shows the selected policy, limits, step sizes, target state and software PWM feedback. `v` enables the detailed box/range logs. Software PWM feedback does not measure physical servo movement.
+11. The two-second compact panel shows the selected policy, limits, step sizes, target state, valid ID-1 box count and software PWM feedback. Combined mode labels the count `PEOPLE`; AprilTag-only mode labels it `TAGS`. Failed/stale camera frames show `unavailable`, while a valid frame with no matching boxes shows zero. `v` enables the detailed box/range logs. Software PWM feedback does not measure physical servo movement.
 
 ### Current motion settings
 
@@ -148,3 +148,11 @@ The user selected 500-2300 us after discussing a proposed 200-2300 us range. Onl
 The outdoor panel now confirms GPS FIX and RTC UTC+02:00 with three reported GPS satellites, while BNO085 remains NOT READY. The exact coordinates are not recorded here. Darkness prevented verification of outdoor camera recognition. The existing target-position gate still requires at least four satellites, fresh IMU data and measured calibrations.
 
 The next sensor step is the existing BNO085 SPI reader; see [bno085-bench.md](bno085-bench.md). This update does not add another IMU driver or change heading calibration flags. Both sketch modes passed source checks with actual Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 headers. Full linking remains subject to the known local esptool DLL extraction issue; the new endpoint and IMU hardware still need bench verification.
+
+## Multiple detections, 2026-12-09
+
+The selector now counts all positive, in-image ID-1 boxes before applying the unchanged tracking minimum-size and association gates. Initial selection is still the largest eligible box; a locked track still prefers the nearest compatible box. In the default search mode, loss releases the old association and the next valid frame can acquire another eligible box. Only the selected box affects servo commands and range; the target-report format and confirmation gate are unchanged.
+
+The `PEOPLE`/`TAGS` count is available only after a successful frame and remains fresh for 250 ms, matching the camera's existing display freshness policy. Camera initialization/request failures invalidate it. See [multiple-people.md](multiple-people.md) for camera settings and a physical test.
+
+Validation: four real-core source checks passed (combined/camera-only, Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17). A one-off C++14 mock-camera review evaluated the current production selector/freshness function bodies in nine compile-time scenarios: three detections/largest acquisition, lock retention despite a larger box, closest matching box, wrong IDs/invalid results/arrows, loss/reacquisition while counting other boxes, empty-frame reset, small-but-untrackable detections, stale/failed-frame availability and timer rollover. Actual multi-person detection has not yet been verified on this camera. Full firmware linking remains subject to the known local esptool DLL extraction issue.

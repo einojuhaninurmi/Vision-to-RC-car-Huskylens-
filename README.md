@@ -8,6 +8,10 @@ The current requested motion test scans whenever learned ID 1 is missing and fol
 
 The user now confirms physical servo motion and tracking with **5 us search / 10 us tracking**, and reports that range was close at one unspecified test distance. That is a useful single-point observation, not completed range calibration. The later outdoor run confirms integrated GPS `FIX` and RTC UTC+02:00. Outdoor camera recognition was not verified because of darkness.
 
+## Multiple people and one selected target
+
+The status panel now shows `PEOPLE : N detected boxes | learned ID 1` from the latest camera frame. Teach the **person class as ID 1** in Object Recognition and enable **Learn Multiple** on HuskyLens. All valid returned ID-1 boxes are counted before the tracking filters, including small boxes. The existing target choice stays largest on acquisition, then nearest compatible while locked. See [the setup, selection policy and limits](docs/multiple-people.md); the count is detected boxes in view, not a census or unique person identity.
+
 ## Next sensor: BNO085
 
 The existing combined sketch already includes the Adafruit BNO085 SPI reader. Follow the [BNO085 bench guide](docs/bno085-bench.md) for the exact edge-pin connections and first raw-yaw test. Keep GPS on GPIO16/17, servo on GPIO27, and the camera/RTC I2C bus on GPIO21/22. Start with `p 1500` and `v`; raw IMU samples can be tested indoors without a GPS fix. Heading and servo-yaw calibration remain separate steps.
@@ -85,6 +89,7 @@ esp32-robot-car/
     gps-test.md                     GPS-only installation and raw-message test
     gps-clock-baseline.md            Working GPS/RTC wiring and staged sensor integration
     bno085-bench.md                  SPI wiring and first chassis-yaw test
+    multiple-people.md               Latest-frame count and one-target selection
   tests/
     camera_geometry_checks.cpp      Compile-time regression checks
     navigation_math_checks.cpp      Projection and calibrated-yaw regression checks

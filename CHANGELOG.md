@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-09 - Count visible person boxes while following one target
+
+- Added the latest successful frame's valid ID-1 box count to the two-second status panel as PEOPLE in combined mode, TAGS in AprilTag-only mode. Count before the unchanged tracking minimum-size and spatial-association filters, including small untrackable detections.
+- Reset the count for each successful response; show unavailable after camera initialization/request failure or a frame older than 250 ms. A successful empty frame reports zero.
+- Retained largest-box acquisition, nearest-compatible lock retention and existing loss/reacquisition, servo/range behavior and target-report confirmation/schema. Updated the camera status wording to distinguish no selected target from other visible boxes.
+- Added the HuskyLens Learn Multiple / learned-person-ID-1 setup and physical tests. The count is reported camera boxes, not unique identities or guaranteed total occupancy; no radio transport was added.
+- Validation: combined and camera-only source checks passed on actual Arduino-ESP32 4.0.0 and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17. Nine one-off C++14 scenarios evaluated the production selector/freshness bodies with a mock camera. Physical multi-person detection still needs testing; full local linking remains subject to the known esptool DLL extraction problem.
+
 ## 2026-12-09 - Selected 500-2300 us trial and BNO085 next step
 
 - The user explicitly selected 500-2300 us after discussing 200-2300 us. Raised only the servo upper bound from 2000 to 2300 us and updated current-range documentation. The minimum stays 500 us; steps, timing, sweep reversal and tracking-direction memory remain unchanged.
