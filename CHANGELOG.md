@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 - User-reported camera-yaw reference pair
+
+- Recorded the user's physical observations: 1500 us points straight forward (0 degrees), and 2200 us points 90 degrees left (-90 degrees) relative to the car.
+- Added the provisional linear interpolation for the measured 1500-2200 us interval. The full trial range remains unmeasured and true-north IMU calibration is still separate.
+- Updated the BNO085 bench guide and README. Documentation only: firmware entries, calibration flags and servo behavior are unchanged. No firmware upload or compile is needed for these notes.
+
 ## 2026-12-09 - Rolling one-minute peak alongside the current count
 
 - The user confirms the live count works. Added a separate PEAK60S maximum of simultaneous detections from the last 60,000 ms, without replacing the current PEOPLE/TAGS line or summing people across frames.

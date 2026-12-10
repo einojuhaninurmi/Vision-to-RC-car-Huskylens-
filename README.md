@@ -55,7 +55,7 @@ The original AprilTag sketch was found in an **unsaved Arduino IDE temporary fol
 | Search after a target has been found | Automatic after loss timeout | Immediate on missing target in the requested continuous-search test |
 | Centering stop / resume bands | `15 px` / `15 px` | `15 px` / `22 px` |
 
-After the working 500-2000 us test, the user explicitly selected **500-2300 us** for the next trial. The proposed 200 us lower bound was not adopted; the exact three-wire servo limits remain unverified. The user reports a three-wire DMS-MG90-A and a 5 V switching supply. Actual connector signals, loaded supply voltage, mechanical clearance and pulse-to-angle mapping remain unverified. `1500 us` is the configured startup position; its physical angle is unknown.
+After the working 500-2000 us test, the user explicitly selected **500-2300 us** for the next trial. The proposed 200 us lower bound was not adopted; the exact three-wire servo limits remain unverified. The user reports a three-wire DMS-MG90-A and a 5 V switching supply. Actual connector signals, loaded supply voltage, mechanical clearance and pulse-to-angle mapping remain unverified. On 2026-12-10, the user confirmed **1500 us = straight forward (camera yaw 0 degrees)** and **2200 us = 90 degrees left (camera yaw -90 degrees)** relative to the car. These give a provisional linear mapping between those two pulses; the rest of the 500-2300 us trial range remains unmeasured. See the [recorded camera-yaw references](docs/bno085-bench.md#confirmed-camera-yaw-references).
 
 ## Project layout
 

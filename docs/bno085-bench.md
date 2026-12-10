@@ -29,6 +29,27 @@ Leave 3Vo (regulator output), BT and the STEMMA QT connectors unused in this SPI
 
 Mount the IMU on the chassis, independent of the moving camera. Retain the reported +Y-forward, +X-right mounting and verify +Z points up.
 
+## Confirmed camera-yaw references
+
+On 2026-12-10, the user reported these physical camera directions with the current servo mounting:
+
+| Servo command | Camera direction relative to the car | Camera yaw |
+| --- | --- | --- |
+| `p 1500` | Straight forward along the car's heading | 0 degrees |
+| `p 2200` | 90 degrees left | -90 degrees |
+
+Clockwise/right is positive in the navigation model, so left is negative. Increasing the pulse between these points turns the camera left. These observations refer to the car's heading; true-north heading still requires the separate mounted-IMU calibration.
+
+The two user-reported points define a provisional linear mapping within **1500-2200 us**:
+
+```cpp
+cameraYawDeg = (pulseUs - 1500.0) * (-90.0 / 700.0);
+```
+
+This does not measure angles outside that interval or establish linearity across the servo's entire travel. Preserve these references only while the camera/servo mounting is unchanged. Check an intermediate angle before relying on the interpolation.
+
+This update records the measurements in documentation only. The firmware calibration entries and `SERVO_YAW_CALIBRATED` remain unchanged; applying the measured pair to navigation is a separate firmware step.
+
 ## Start the test
 
 1. Reconnect power/restart after the wiring is complete. Use the same combined `camera_bench` sketch with `ENABLE_PERSON_GEOLOCATION = 1`.
@@ -44,7 +65,7 @@ If initialization still reports NOT READY, check the text labels and every row o
 
 ## After fresh samples
 
-Next measure the mounted IMU's true-north sign/offset and the servo's pulse-to-camera-yaw pairs, then recheck width range at multiple measured distances. Target position reports also require a fresh GPS fix with at least four satellites and two seconds of continuous target observation. No calibration flags are automatically enabled by adding this sensor.
+Next measure the mounted IMU's true-north sign/offset, check the servo interpolation against the recorded 1500 us -> 0 degrees and 2200 us -> -90 degrees pair, and apply the pair to the firmware calibration settings. Recheck width range at multiple measured distances. Target position reports also require a fresh GPS fix with at least four satellites and two seconds of continuous target observation. No calibration flags are automatically enabled by adding this sensor.
 
 ## Validation
 
