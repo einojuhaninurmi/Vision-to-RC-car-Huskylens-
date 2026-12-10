@@ -22,7 +22,7 @@ Use the [standalone GPS test](docs/gps-test.md) when the combined bench receives
 
 ## Controller separation
 
-The current camera/navigation firmware contains **no drive-motor, PS4 or LoRa control** and can stay on its own ESP32. A proposed split keeps a separate drive ESP32 on the car and the original PS4/LoRa remote ESP32 with the operator: **three ESP32 boards total**. The existing two radios can link remote and drive, while the two car boards exchange data over a short UART cable. See the [architecture diagram and alternatives](docs/system-architecture.md); the topology is not yet selected or implemented.
+The camera ESP32 has **no LoRa module**. The selected bench route is camera ESP32 -> wired UART -> car drive ESP32 -> LoRa -> operator's PS4/LoRa ESP32. On 2026-12-10, the user reported data transfer working after connecting **camera GPIO25 TX -> drive GPIO18 RX**, with common GND. The standalone chat test uses **115200 baud**, newline-terminated GPS status lines every ten seconds, including `NO_FIX`. GPIO18 replaces the earlier drive RX26 proposal. The repository's combined camera sketch still has no inter-board transport; drive/remote firmware and complete LoRa forwarding are not implemented in this repository. See the [recorded route and test details](docs/system-architecture.md). Compact payload formatting is deferred until after BNO085 bring-up.
 
 ## Start here
 

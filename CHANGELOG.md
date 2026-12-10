@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 - User-reported vision-to-drive UART success
+
+- Recorded the working one-way bench connection: camera GPIO25 TX -> drive GPIO18 RX, common GND, 115200 baud. This supersedes the earlier drive RX26 proposal.
+- Recorded the chat-only GPS sender behavior: a newline-terminated GPS status message every ten seconds, including NO_FIX with empty coordinates when no fresh fix is available. The camera ESP32 has no LoRa module; the drive board owns the intended relay to the PS4/LoRa remote.
+- Updated architecture, wiring and agent guidance without changing firmware. The actual drive relay source and an independent over-the-air receipt log have not been supplied here. Compact message formatting remains deferred while the user returns to BNO085 troubleshooting.
+- Noted that the standalone GPS/UART test does not initialize BNO085. The inter-board cable may be disconnected with power off for isolated sensor tests; restore an IMU-enabled sketch before reading orientation.
+
 ## 2026-12-10 - User-reported camera-yaw reference pair
 
 - Recorded the user's physical observations: 1500 us points straight forward (0 degrees), and 2200 us points 90 degrees left (-90 degrees) relative to the car.
