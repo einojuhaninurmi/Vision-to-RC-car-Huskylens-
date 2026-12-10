@@ -1,70 +1,80 @@
-# Two-second target confirmation and MGRS operator messages
+# Target events over camera UART and vehicle LoRa
 
-## Implemented now
+Use full-camera-uart.md to install both complete firmwares and leave the operator's
+400 ms radio receive window. The camera sends only event-driven newline-terminated
+ASCII packets on TX25; drive RX18 receives at 115200 baud and relays the complete payload
+at 433.0 MHz. Camera has no LoRa module. CR/LF are framing and are removed from RF payload.
 
-The camera sketch now has a non-blocking confirmation gate and a **USB serial report preview**. A receiver-side Python formatter converts each confirmed target's latitude/longitude estimate to an MGRS operator message. No LoRa driver, inter-board UART transport or remote-controller firmware is initialized by this change; the hardware topology remains to be selected.
+## Packet version 1
 
-FPV remains on its independent video link. Camera images do not belong in this telemetry protocol.
+~~~text
+TGT,1,sequence,event,id,people,turn,turn_deg,distance_m,target_lat,target_lon,status,imu_accuracy,flags
+~~~
 
-## Confirmation policy
+Example with synthetic coordinates:
 
-1. Follow the selected learned ID and spatially associated box as before.
-2. Require at least **2000 ms of continuous valid observations**, with no observation gap above 250 ms.
-3. Restart the pending confirmation timer on a missing box or I2C failure. An explicit new track/learned ID also starts over.
-4. Once confirmed, wait for the **current frame's valid calibrated target-position estimate**. Missing GPS, heading, calibration or servo-settle conditions never produce fabricated coordinates.
-5. Create **one** report for that tracked acquisition. Keep tracking and centering afterwards without repeating the report every frame.
-6. Brief detection gaps do not repeat an already created report. A newly acquired track after the existing five-second spatial-lock expiry, a board reset or an explicit `s` command rearms reporting and requires another full confirmation interval.
+~~~text
+TGT,1,7,FIRST_MULTI,1,3,L,25.00,3.00,60.000001,25.000002,EST,0,23
+~~~
 
-The detector's learned ID and box association are a continuity heuristic, not proof of a person's identity. Identical/crossing detections can remain ambiguous.
-
-Timing uses `millis()` comparisons; there is no two-second blocking delay. The confirmation wait does not require exclusive radio use. An eventual LoRa transmitter still needs a measured send/receive schedule: airtime depends on payload and radio configuration, so a fixed fraction-of-a-second interruption is not guaranteed. See the [Grove radio interface documentation](https://wiki.seeedstudio.com/Grove_LoRa_Radio/).
-
-## Report schema
-
-The current USB preview is one CSV record:
-
-```text
-TARGET_CONFIRMED,version,sequence,id,confirmed_ms,distance_m,turn_deg,bearing_deg,target_lat,target_lon
-```
-
-| Field | Meaning |
+| Index | Meaning |
 | --- | --- |
-| `version` | `1` for this schema |
-| `sequence` | Report sequence for this boot |
-| `id` | Learned target ID; the current sketch requests ID 1 |
-| `confirmed_ms` | Duration of the uninterrupted observation window, at least 2000 ms |
-| `distance_m` | Estimated target distance |
-| `turn_deg` | Signed direction relative to **car forward**, positive/right and negative/left |
-| `bearing_deg` | Estimated true-north azimuth, normalized to 0-360 degrees |
-| `target_lat`, `target_lon` | Estimated **target**, not car, coordinates |
+| 0-1 | TGT and protocol version 1 |
+| 2 | Camera sequence number; restarts after reboot |
+| 3 | FIRST, FIRST_MULTI, MULTI or UPDATE |
+| 4 | Learned class ID, currently 1 |
+| 5 | Simultaneously detected valid ID-1 boxes |
+| 6 | L = left, R = right, C = within one degree of forward, U = unavailable |
+| 7 | Unsigned chassis-relative turn angle in degrees |
+| 8 | Estimated distance from camera to the selected target, meters |
+| 9-10 | Estimated target latitude/longitude, decimal degrees; empty when unavailable |
+| 11 | EST, NO_GPS, NO_IMU, NO_RANGE, NO_TARGET, NO_SERVO_MODEL, UNCAL or BAD_GEOMETRY |
+| 12 | BNO085 reported accuracy 0..3, or -1 before a sample |
+| 13 | Quality/calibration bitmask below |
 
-`turn_deg` combines calibrated camera yaw and pixel offset. A centered image can still point far to one side of the chassis, so image error alone is not steering advice. The existing navigation calibration/freshness checks apply to every generated report.
+A packet without GPS can still provide the useful relative turn and width range:
 
-The default AprilTag-only build can show `confirmed_ms` and `report=WAITING_FOR_VALID_POSITION`, but does not generate position reports. Enable and calibrate person navigation only after completing [navigation wiring](navigation-wiring.md).
+~~~text
+TGT,1,8,UPDATE,1,1,R,40.00,2.50,,,NO_GPS,0,23
+~~~
 
-## MGRS display
+Convert fields 9 and 10 to MGRS only when status is EST and both are present.
+Keep the estimate label: six decimal places do not establish sub-meter accuracy.
 
-The compact transport representation uses numeric coordinates. `tools/gps_to_mgrs.py` converts the received target coordinates using the existing MGRS library and displays:
+## Quality flags
 
-```text
-TARGET CONFIRMED | MGRS=<computed target grid> | TURN=25.0 deg right | BEARING=110.0 deg | RANGE_EST=12.0 m | ID=1 | SEQ=7
-```
+| Bit value | Meaning |
+| --- | --- |
+| 1 | Width/range model not calibrated |
+| 2 | True-north chassis heading not calibrated |
+| 4 | Servo yaw mapping provisional or outside measured pulse pair |
+| 8 | Servo command has not settled for 300 ms |
+| 16 | IMU reported accuracy below the navigation threshold |
 
-The numbers above illustrate the format and are not measurements. This satisfies the operator-facing MGRS requirement without duplicating a geographic grid conversion on the ESP32. The computer-side formatter runs on Windows; a future standalone handheld display needs its own receiver/display integration.
+Flags combine by addition/bitwise OR. 23 = 1+2+4+16.
+Missing GPS/IMU never produces fabricated target coordinates even with preview enabled.
+The provisional heading uses configured HEADING_SIGN=-1, mount offset 0 and declination 0;
+these assumptions must be measured before treating the estimate as a true-north solution.
+The provisional servo model uses user-reported 1500 us -> 0 degrees and 2200 us -> -90 degrees.
 
-Original `lat,lon` and `time,lat,lon` car records and older `TARGET_GPS` logs remain readable for compatibility. The new firmware no longer emits periodic `TARGET_GPS` records that could bypass the confirmation gate.
+## Timing
 
-Confirmed means the detector track met the observation-time rule. Its projected position remains an estimate affected by GPS error, heading calibration and the target-width model. MGRS text precision does not establish physical accuracy.
+FIRST is immediate. If several people are present at first detection, FIRST_MULTI replaces it;
+two packets are not emitted for that frame. MULTI is emitted once if the count later becomes
+greater than one. UPDATE repeats every 10000 ms from the last event, only on a valid visible
+camera frame. The count remains metadata on updates; it is not another MULTI announcement.
+An encounter ends after 1500 ms without any ID-1 detections, rearming FIRST and MULTI.
+Small/association-rejected boxes can produce a counted event with NO_TARGET and empty
+geometry instead of borrowing another person's old coordinates.
 
-## Future radio integration
+This supersedes the earlier two-second TARGET_CONFIRMED emission rule.
+The Python tool still reads legacy records, but active camera firmware emits TGT only.
 
-- With the proposed two-radio arrangement, vision sends this event by local UART to the drive ESP32, which relays it over LoRa to the remote ESP32/operator.
-- With a third radio, vision can instead send an addressed event through its own LoRa endpoint. The two-second gate does not reduce the number of required radio endpoints.
-- Keep drive commands and operator telemetry as separate message types. A target report is operator information, not an automatic motor command.
-- Schedule telemetry around control traffic; the receiver can reply with the next acknowledgement/control exchange. Keep Bluetooth connected rather than intentionally disconnecting it for telemetry.
-- Implement acknowledgement, duplicate suppression, event age/TTL and bounded retry in the eventual transport. `report=CREATED` currently means the serial preview was created, **not** that a remote LoRa receiver acknowledged it.
-- The drive ESP32 retains responsibility for stopping on stale operator commands, regardless of vision processing or telemetry.
+## Receiver
 
-## Validation
-
-Eight C++14 compile-time tests exercise the production gate through exact timing boundaries, missing observations, sparse data, changed IDs, one-report latching/rearming, delayed fix readiness, stale data and `millis()` rollover. The same header supports older C++11 builds without compile-time evaluation. Eight Python tests cover legacy records, validated confirmed reports, rejected early/invalid messages and MGRS operator formatting. Both default and enabled-navigation sketch branches passed ESP32 4.0.0 source syntax checks. No radio delivery, hardware timing or target-position accuracy result is claimed.
+The drive forwards camera text without changing fields and does not interpret it as a motor
+command. The operator prints received bytes with Serial.write(buf, len).
+tools/gps_to_mgrs.py accepts raw TGT lines and the supplied Finnish receiver prefix/RSSI suffix,
+shows one selected target, prints a separate MULTIPLE PEOPLE label only for multi events,
+and converts available estimated coordinates with the existing mgrs package.
+No motor command is generated from target telemetry.

@@ -1,5 +1,8 @@
 # Combined camera and sensor bench
 
+**Current telemetry:** [install both complete firmwares](full-camera-uart.md). FIRST / ten-second UPDATE / one MULTI alert now replace two-second confirmed-only USB emission. Provisional EST coordinates carry quality flags; missing inputs remain empty.
+
+
 ## Purpose and current state
 
 Test HuskyLens tracking, the camera servo, GT-U7 GPS reception, DS3231 time and BNO085 orientation on **one camera/navigation ESP32**. No LoRa, Bluetooth or drive-motor firmware is needed for this milestone.
@@ -14,7 +17,7 @@ The user confirmed **servo signal GPIO27**, then reported GPS and RTC working wi
 
 After a tracking correction actually changes the pulse command, its sign becomes the next search direction. On loss, the scan continues that way; centered frames, manual hold and a correction clamped to no movement do not overwrite it. With no tracking movement yet, the previous search direction remains. Endpoints retain their normal pause/reversal. The loss message prints the signed search step (`+5` or `-5` us).
 
-Search releases the old box association so a new ID-1 detection is not excluded by the previous box position. Reacquisition starts a new track and its two-second report confirmation. Set `continuousSearchTest = false` to restore the earlier hold-after-acquisition policy; this does not change the separately configured pulse window or steps. `p <us>` still pauses automatic motion, and `a` resumes the chosen mode. Camera communication failures still hold the command.
+Search releases the old box association so a new ID-1 detection is not excluded by the previous box position. Reacquisition starts a new spatial track; telemetry FIRST is independently rearmed only after 1500 ms without ID-1 detections. Set `continuousSearchTest = false` to restore the earlier hold-after-acquisition policy; this does not change the separately configured pulse window or steps. `p <us>` still pauses automatic motion, and `a` resumes the chosen mode. Camera communication failures still hold the command.
 
 The wider range was explicitly requested for testing. Test with unobstructed mechanics; these commands do not establish actual camera yaw or full rated travel. The user now confirms physical servo motion and tracking with 5 us search / 10 us tracking. They also report a close range estimate at one unspecified distance. The new direction-memory change is source-checked and still needs its own physical test; range accuracy at multiple distances remains unverified.
 
@@ -68,7 +71,7 @@ An earlier manual test reported 1300/1700 us without visible movement, including
 
 ## Install and start
 
-1. Download the entire project and keep all **seven** files in `firmware/camera_bench` together.
+1. Download the entire project and keep all **nine** files in `firmware/camera_bench` together.
 2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit** in Arduino Library Manager.
 3. Open `camera_bench.ino`, choose ESP32 Dev Module and the actual USB port, then Verify and Upload.
 4. Open Serial Monitor at **115200 baud**, with **Newline** or **Both NL & CR**.
@@ -98,7 +101,7 @@ Manual pulse commands outside **500-2300 us** are refused. Both `p1300` and `p 1
 
 ### 1. Sensor status without a camera target
 
-A readable status block appears every **two seconds**, even without a detected target. It now includes `PEOPLE` (valid ID-1 box count) or `unavailable` for a failed/stale camera frame. It shows camera state, the GPIO27 PWM command/frequency, GPS reception/fix, IMU startup/sample quality, clock state, calibration requirements and USB report status. PWM feedback is software/peripheral state, not measured physical movement.
+A readable status block appears every **two seconds**, even without a detected target. It now includes `PEOPLE` (valid ID-1 box count) or `unavailable` for a failed/stale camera frame. It shows camera state, the GPIO27 PWM command/frequency, GPS reception/fix, IMU startup/sample quality, clock state, calibration requirements and UART event status. PWM feedback is software/peripheral state, not measured physical movement.
 
 Send `d` for another snapshot or `v` to enable the earlier raw one-second diagnostics and camera-detail lines. The raw counters below are useful when diagnosing reception:
 

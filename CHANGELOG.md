@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-10 - Complete camera target events and drive relay
+
+- Added TGT v1 UART events on camera TX25 -> drive RX18 at 115200 baud: immediate FIRST, ten-second visible UPDATE and one MULTI announcement per encounter. FIRST_MULTI combines first/group detection in one packet. A 1500 ms absence rearms encounters without single-frame first-report spam.
+- Preserved camera motion/count/peak, GPS/RTC startup and clock behavior. Applied user-reported 1500 us -> 0 degrees and 2200 us -> -90 degrees pairs. Provisional turn/range/target lat/lon use EST with explicit flags; missing navigation inputs remain empty. True-north, range and full-travel calibration are not marked complete.
+- Added the supplied drive firmware with full-length UART framing, bounded queue, nonblocking local TX monitoring, immediate return to RX and valid-command failsafe checks. Target telemetry never drives motors. Documented the operator's required 400 ms receive window and original cast/print corrections.
+- Extended receiver-side MGRS handling for TGT events, missing positions, multi announcements and remote console prefixes. Preserved legacy parsing.
+- Validation: six real-core source checks (camera, AprilTag-only, drive on 4.0.0 and 2.0.17), 14 C++ event/geometry assertions and 12 Python tests passed. Full local packaging remains subject to the known esptool extraction failure. The new combined UART/LoRa behavior requires a physical end-to-end test.
+
 ## 2026-12-10 - User-reported vision-to-drive UART success
 
 - Recorded the working one-way bench connection: camera GPIO25 TX -> drive GPIO18 RX, common GND, 115200 baud. This supersedes the earlier drive RX26 proposal.

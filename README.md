@@ -8,6 +8,10 @@ The current requested motion test scans whenever learned ID 1 is missing and fol
 
 The user now confirms physical servo motion and tracking with **5 us search / 10 us tracking**, and reports that range was close at one unspecified test distance. That is a useful single-point observation, not completed range calibration. The later outdoor run confirms integrated GPS `FIX` and RTC UTC+02:00. Outdoor camera recognition was not verified because of darkness.
 
+## Complete event telemetry
+
+The full camera/servo/GPS/RTC/BNO085 firmware now sends target events through **camera TX25 -> drive RX18 at 115200 baud**. Upload both complete firmwares using [the quick installation guide](docs/full-camera-uart.md). FIRST is immediate, UPDATE repeats every ten seconds while visible, and MULTI is announced once per encounter. A new [drive relay](firmware/drive_controller/drive_controller.ino) preserves motor pins, forwards the complete packet and retains the one-second valid-command failsafe. The operator must use a **400 ms** command interval to leave a telemetry receive window. Turn advice is informational. Uncalibrated positions are explicitly **EST**, with quality flags; missing inputs leave coordinates empty. See [the packet schema](docs/target-reports.md).
+
 ## Multiple people and one selected target
 
 The status panel shows `PEOPLE : N detected boxes | learned ID 1` for the latest camera frame and a separate `PEAK60S` maximum of simultaneous detections observed during the last **60 seconds**. The user reports the live count working; the new peak display still needs a physical test. Teach the **person class as ID 1** in Object Recognition and enable **Learn Multiple** on HuskyLens. All valid returned ID-1 boxes are counted before the tracking filters, including small boxes. The existing target choice stays largest on acquisition, then nearest compatible while locked. See [the setup, selection policy and limits](docs/multiple-people.md); the count is detected boxes in view, not a census or unique person identity.
@@ -22,13 +26,13 @@ Use the [standalone GPS test](docs/gps-test.md) when the combined bench receives
 
 ## Controller separation
 
-The camera ESP32 has **no LoRa module**. The selected bench route is camera ESP32 -> wired UART -> car drive ESP32 -> LoRa -> operator's PS4/LoRa ESP32. On 2026-12-10, the user reported data transfer working after connecting **camera GPIO25 TX -> drive GPIO18 RX**, with common GND. The standalone chat test uses **115200 baud**, newline-terminated GPS status lines every ten seconds, including `NO_FIX`. GPIO18 replaces the earlier drive RX26 proposal. The repository's combined camera sketch still has no inter-board transport; drive/remote firmware and complete LoRa forwarding are not implemented in this repository. See the [recorded route and test details](docs/system-architecture.md). Compact payload formatting is deferred until after BNO085 bring-up.
+The camera ESP32 has **no LoRa module**. The selected bench route is camera ESP32 -> wired UART -> car drive ESP32 -> LoRa -> operator's PS4/LoRa ESP32. On 2026-12-10, the user reported data transfer working after connecting **camera GPIO25 TX -> drive GPIO18 RX**, with common GND. The standalone chat test uses **115200 baud**, newline-terminated GPS status lines every ten seconds, including `NO_FIX`. GPIO18 replaces the earlier drive RX26 proposal. The combined camera sketch now initializes that UART sender, and the repository includes the drive relay adapted from the supplied motor-control code. The operator's existing PS4 sketch needs the documented receive-window adjustment. See the [recorded route and test details](docs/system-architecture.md). Compact payload formatting is deferred until after BNO085 bring-up.
 
 ## Start here
 
 The active sketch now defaults to the combined sensor bench: `ENABLE_PERSON_GEOLOCATION = 1`. It prints a grouped status panel every two seconds, including when no target is visible or HuskyLens is unavailable. Send `v` for the detailed raw counters and `d` for an immediate panel. Invalid GPS calendar values are shown as unavailable. Use `p 1500` for a manual servo hold, `a` to resume automatic motion, `d` for diagnostics, and `t` to manually repeat the GPS-to-RTC synchronization. By default the DS3231 is set automatically once per boot after a fresh GPS position and valid UTC time arrive, storing GPS UTC plus `RTC_UTC_OFFSET_HOURS = 2` as in the working reference. Set 3 for summer time; there is no automatic DST. Invalid calendars and compilation-time placeholders are not used. See [the complete test sequence](docs/sensor-bench.md).
 
-Confirmed target reports now require **two seconds of continuous tracking** and a current valid calibrated position. The [report specification](docs/target-reports.md) describes the one-report policy and receiver-side MGRS display. This is currently a USB serial preview; LoRa/inter-board transport is not yet implemented.
+Target reports now use immediate FIRST, ten-second visible UPDATE, and one MULTI alert per encounter. The [report specification](docs/target-reports.md) defines UART/LoRa framing and receiver-side MGRS. The new firmware has source validation; its combined end-to-end behavior still needs hardware verification.
 
 Open [`firmware/camera_bench/camera_bench.ino`](firmware/camera_bench/camera_bench.ino) in Arduino IDE. This is the working sketch for further camera tests.
 
@@ -36,9 +40,9 @@ Follow the [manual installation steps](docs/install-in-arduino.md) to keep all r
 
 ## Calibrated person geolocation
 
-Width-based person range, BNO085 chassis heading, GT-U7 input and DS3231 diagnostics are enabled by default with **`ENABLE_PERSON_GEOLOCATION = 1`**. Set it to `0` only for the earlier AprilTag-only mode. Follow the [navigation wiring and calibration guide](docs/navigation-wiring.md). Combined mode selects Object Recognition for learned ID 1 and uses width-only range; target coordinates remain suppressed until valid fixes and all required calibrations are available.
+Width-based person range, BNO085 chassis heading, GT-U7 input and DS3231 diagnostics are enabled by default with **`ENABLE_PERSON_GEOLOCATION = 1`**. Set it to `0` only for the earlier AprilTag-only mode. Follow the [navigation wiring and calibration guide](docs/navigation-wiring.md). Combined mode selects Object Recognition for learned ID 1 and uses width-only range; provisional target coordinates are labelled EST with calibration flags when fresh GPS and IMU are available. Missing navigation inputs leave coordinate fields empty.
 
-Download the entire `firmware/camera_bench` folder for the experiment: it contains the `.ino`, `camera_geometry.h`, `stable_target_gate.h`, `navigation_math.h`, `person_navigation.h`, `person_navigation_config.h`, and the new `rolling_count_peak.h`. Keep all **seven** files together. The [computer-side converter](tools/gps_to_mgrs.py) accepts both the older car-GPS CSV formats and the new confirmed-target records.
+Download the entire `firmware/camera_bench` folder: keep all **nine** files together, including `target_event_gate.h` and `target_telemetry.h`. The [computer-side converter](tools/gps_to_mgrs.py) accepts TGT events, receiver prefixes, missing positions and legacy GPS/confirmed-target records.
 
 The original AprilTag sketch was found in an **unsaved Arduino IDE temporary folder**, named `sketch_dec7b.ino`. An exact copy is preserved in [`archive/2026-12-07/`](archive/2026-12-07/README.md).
 
@@ -68,7 +72,9 @@ esp32-robot-car/
     camera_bench/
       camera_bench.ino              Active combined sensor/camera test
       camera_geometry.h             Shared box, control, and range calculations
-      stable_target_gate.h          Non-blocking two-second target confirmation
+      target_event_gate.h            First/update/multi event policy
+      target_telemetry.h             Compact versioned UART packet
+      stable_target_gate.h          Legacy two-second gate (not active in TGT reporting)
       rolling_count_peak.h          Rolling 60-second maximum of simultaneous detections
       navigation_math.h             Width range, bearing and local coordinate projection
       person_navigation.h           Optional BNO085/GPS data and calibration gates
@@ -105,6 +111,8 @@ esp32-robot-car/
       sketch_dec7b/
         sketch_dec7b.ino            Unmodified source snapshot
 ```
+
+The camera folder now contains **nine files**. The drive sketch is `firmware/drive_controller/drive_controller.ino`.
 
 ## Build and run
 

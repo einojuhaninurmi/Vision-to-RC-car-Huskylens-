@@ -1,4 +1,4 @@
-"""Convert legacy car CSV or TARGET_GPS telemetry to MGRS on the computer."""
+"""Display TGT event telemetry and convert available estimated lat/lon to MGRS."""
 
 import argparse
 import math
@@ -66,6 +66,78 @@ def format_target_notification(notice, mgrs_grid):
             f"ID={notice['target_id']} | SEQ={notice['sequence']}")
 
 
+def parse_target_event(line):
+    """Parse v1 event packets, including USB/remote prefixes and missing positions."""
+    start = line.find("TGT,")
+    if start < 0:
+        return None
+    wire = line[start:].split(" | RSSI:", 1)[0].strip()
+    fields = [part.strip() for part in wire.split(",")]
+    if len(fields) != 14 or fields[:2] != ["TGT", "1"]:
+        return None
+    try:
+        sequence, target_id, people = int(fields[2]), int(fields[4]), int(fields[5])
+        accuracy, flags = int(fields[12]), int(fields[13])
+        turn = float(fields[7]) if fields[7] else None
+        distance = float(fields[8]) if fields[8] else None
+        lat = float(fields[9]) if fields[9] else None
+        lon = float(fields[10]) if fields[10] else None
+    except ValueError:
+        return None
+    event, direction, status = fields[3], fields[6], fields[11]
+    if not (0 <= sequence <= 0xffffffff and target_id > 0 and people > 0 and
+            -1 <= accuracy <= 3 and 0 <= flags <= 31):
+        return None
+    if event not in {"FIRST", "FIRST_MULTI", "MULTI", "UPDATE"}:
+        return None
+    if status not in {"EST", "NO_TARGET", "NO_SERVO_MODEL", "NO_RANGE", "NO_GPS",
+                      "NO_IMU", "UNCAL", "BAD_GEOMETRY"}:
+        return None
+    if direction not in {"L", "R", "C", "U"}:
+        return None
+    for value in (turn, distance, lat, lon):
+        if value is not None and not math.isfinite(value):
+            return None
+    if (turn is None) != (direction == "U"):
+        return None
+    if turn is not None and not 0 <= turn <= 180:
+        return None
+    if direction == "C" and turn != 0:
+        return None
+    if distance is not None and not 0 < distance <= 1000:
+        return None
+    if (lat is None) != (lon is None):
+        return None
+    if lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    if status == "EST" and (lat is None or turn is None or distance is None or accuracy < 0):
+        return None
+    if status != "EST" and lat is not None:
+        return None
+    return {"sequence": sequence, "event": event, "target_id": target_id, "people": people,
+            "direction": direction, "turn_deg": turn, "distance_m": distance,
+            "latitude": lat, "longitude": lon, "status": status,
+            "imu_accuracy": accuracy, "flags": flags}
+
+
+def format_target_event(notice, mgrs_grid=None):
+    """Operator information; target telemetry never issues motor commands."""
+    if notice["direction"] == "U":
+        turn = "unavailable"
+    elif notice["direction"] == "C":
+        turn = "straight ahead"
+    else:
+        side = "left" if notice["direction"] == "L" else "right"
+        turn = f"{notice['turn_deg']:.1f} deg {side}"
+    distance = notice["distance_m"]
+    range_text = "-" if distance is None else f"{distance:.2f} m"
+    label = "MULTIPLE PEOPLE" if notice["event"] in {"FIRST_MULTI", "MULTI"} else "TARGET"
+    return (f"{label} | EVENT={notice['event']} | PEOPLE={notice['people']} | "
+            f"TURN={turn} | RANGE_EST={range_text} | MGRS_EST={mgrs_grid or '-'} | "
+            f"NAV={notice['status']} IMU={notice['imu_accuracy']}/3 FLAGS={notice['flags']} | "
+            f"SEQ={notice['sequence']}")
+
+
 def grid_for(converter, lat, lon):
     grid = converter.toMGRS(lat, lon)
     return grid.decode("ascii") if isinstance(grid, bytes) else grid
@@ -87,6 +159,12 @@ def main():
             print("Listening. Confirmed targets use MGRS; target positions remain estimates.")
             while True:
                 line = stream.readline().decode("utf-8", errors="replace")
+                event = parse_target_event(line)
+                if event is not None:
+                    grid = (grid_for(converter, event["latitude"], event["longitude"])
+                            if event["latitude"] is not None else None)
+                    print(format_target_event(event, grid))
+                    continue
                 notice = parse_target_notification(line)
                 if notice is not None:
                     grid = grid_for(converter, notice["latitude"], notice["longitude"])

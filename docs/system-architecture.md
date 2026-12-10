@@ -19,12 +19,12 @@ flowchart LR
 
 This arrangement uses **three ESP32 boards and two LoRa modules**: one ESP32 in the handheld remote and two on the car. Vision sends telemetry over a short UART cable to the drive board, which owns the vehicle LoRa module and relays telemetry to the remote. Reverse camera commands would require a separately defined return connection; that direction is not wired or verified here.
 
-On **2026-12-10**, the user reported data transfer working after connecting **vision GPIO25 TX -> drive GPIO18 RX**, with common GND. This supersedes the earlier drive GPIO26 RX proposal. The standalone GPS/UART test provided in chat uses UART1 TX25 with RX disabled, **115200 baud, 8N1**, and a newline-terminated message every **10 seconds** even without a GPS fix. Vision has no LoRa module. The user has not supplied the drive relay source or a receiver log here, so record the reported link success separately from independently verified over-the-air delivery. The combined repository camera firmware has not yet integrated this UART sender.
+On **2026-12-10**, the user reported data transfer working after connecting **vision GPIO25 TX -> drive GPIO18 RX**, with common GND. This supersedes the earlier drive GPIO26 RX proposal. The standalone GPS/UART test provided in chat uses UART1 TX25 with RX disabled, **115200 baud, 8N1**, and a newline-terminated message every **10 seconds** even without a GPS fix. Vision has no LoRa module. The user has supplied the drive relay source. Record the reported earlier link success separately from physical verification of the new event firmware. The combined repository camera firmware now integrates TGT event UART output, and firmware/drive_controller contains the adapted relay. Use the operator's 400 ms command interval; see full-camera-uart.md.
 
 | Controller | Owns | Firmware status |
 | --- | --- | --- |
 | Vision/navigation ESP32, on car | HuskyLens, camera pan servo, BNO085 chassis heading, GT-U7 GPS; RTC belongs to this assembly | Camera bench and optional geolocation source exist; sensor integration/calibration remains to be verified; RTC status/time reading is implemented |
-| Drive ESP32, on car | LoRa reception, authoritative drive-command validation, L298N outputs and motor stop behavior | User has running drive firmware; its source and relay implementation have not been supplied to this repository |
+| Drive ESP32, on car | LoRa reception, authoritative drive-command validation, L298N outputs and motor stop behavior | User supplied the source; the adapted buffered telemetry relay is now in firmware/drive_controller |
 | Remote ESP32, with operator | PS4 input, LoRa transmission and returned telemetry | User supplied a PS4Controller/RH_RF95 sketch in chat; it is not stored as repository firmware |
 
 The FPV camera and its analog 5.8 GHz video receiver remain a separate video link. LoRa carries compact commands and measurements in this design.
@@ -55,7 +55,7 @@ Seeed documents the Grove radio's UART interface and a two-radio point-to-point 
 
 ## What should be exchanged
 
-The requested target-event rule is implemented as a two-second observation gate and USB serial preview, with receiver-side MGRS formatting. See [target-reports.md](target-reports.md). The selected bench path is local UART through the drive board's LoRa relay; compact target payload formatting and integration into the combined camera firmware remain pending. The current GPS/test messages describe vehicle GPS status, not calibrated person coordinates. FPV remains independent.
+The target-event rule is now immediate FIRST, ten-second visible UPDATE and one MULTI alert per encounter, with UART/LoRa transport and receiver-side MGRS formatting. See [target-reports.md](target-reports.md). The selected bench path is local UART through the drive board's LoRa relay; TGT v1 formatting and combined camera UART output are now implemented. TGT messages contain the selected target's provisional EST coordinates; legacy GPS_TEST messages still describe vehicle GPS status. FPV remains independent.
 
 | Direction | Intended information |
 | --- | --- |

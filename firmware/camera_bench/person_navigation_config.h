@@ -5,6 +5,10 @@ namespace personnavconfig {
 
 // User-confirmed bench wiring. GPIO27 belongs only to the servo.
 constexpr int SERVO_PIN = 27;
+constexpr int DRIVE_UART_TX = 25;  // Camera TX -> drive RX18; common GND.
+constexpr unsigned long DRIVE_UART_BAUD = 115200;
+// Provisional target coordinates are labelled EST and carry calibration/quality flags.
+constexpr bool ALLOW_UNCALIBRATED_TARGET_ESTIMATES = true;
 constexpr int I2C_SDA = 21;
 constexpr int I2C_SCL = 22;
 constexpr int RTC_ADDRESS = 0x68;
@@ -50,13 +54,13 @@ constexpr float HEADING_SIGN = -1.0f;  // Provisional until the mounted cardinal
 constexpr float HEADING_MOUNT_OFFSET_DEG = 0.0f;
 constexpr float MAGNETIC_DECLINATION_DEG = 0.0f;
 
-// These are two EXISTING narrow-range pulse commands, not full servo endpoints.
-// Enter measured camera yaw angles relative to car forward; clockwise/right is positive.
+// User-reported camera yaw points. Right/clockwise is positive; left is negative.
+// Linearity and the full travel remain unverified; preserve the provisional flag.
 constexpr bool SERVO_YAW_CALIBRATED = false;
-constexpr float SERVO_PULSE_A_US = 1300.0f;
-constexpr float SERVO_YAW_A_DEG = 0.0f;  // Unknown: replace with a measurement.
-constexpr float SERVO_PULSE_B_US = 1700.0f;
-constexpr float SERVO_YAW_B_DEG = 0.0f;  // Unknown: replace with a measurement.
+constexpr float SERVO_PULSE_A_US = 1500.0f;
+constexpr float SERVO_YAW_A_DEG = 0.0f;  // Camera straight forward.
+constexpr float SERVO_PULSE_B_US = 2200.0f;
+constexpr float SERVO_YAW_B_DEG = -90.0f;  // Camera 90 degrees left.
 constexpr unsigned long SERVO_SETTLE_MS = 300;
 
 }  // namespace personnavconfig

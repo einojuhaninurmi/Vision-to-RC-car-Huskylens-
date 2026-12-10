@@ -4,7 +4,7 @@
 
 - Controller: ESP32-WROOM DevKit.
 - Camera: HuskyLens K210; retain SDA GPIO21 and SCL GPIO22.
-- Camera servo: the existing **270-degree positional servo**, signal GPIO27, separately powered with a shared ground. Its actual model and angle calibration remain unknown.
+- Camera servo: the existing **270-degree positional servo**, signal GPIO27, separately powered with a shared ground. User reports 1500 us straight forward and 2200 us 90 degrees left; full linearity remains provisional.
 - IMU: BNO085 9-DoF mounted on the **car chassis**, not on the moving camera. User confirmed the **Adafruit 9-DoF Orientation IMU Fusion Breakout BNO085 with STEMMA QT**.
 - GPS: user-identified **Goouuu Tech GT-U7**.
 - Clock: user-described High Accuracy Pi RTC. The existing `MGRS_kello.ino` uses `RTC_DS3231`; verify that the physical board is the Seeed DS3231 version before using its power/pin assumptions below.
@@ -14,7 +14,7 @@ The active default is now the combined Object Recognition ID-1 sensor bench, wit
 
 ## Controller separation
 
-This wiring guide belongs to the **dedicated camera/navigation ESP32**, not the drive-motor controller. The camera firmware has no L298N outputs. The proposed split and the original PS4 remote imply three ESP32 boards; the radio/UART alternatives are described in [system-architecture.md](system-architecture.md). GPS now owns UART2 **RX16/TX17** on this board, and servo PWM owns GPIO27. Future vision-to-drive UART pins are proposed as **RX26/TX25**; no local link or radio is initialized by the camera sketch.
+This wiring guide belongs to the **dedicated camera/navigation ESP32**, not the drive-motor controller. The camera firmware has no L298N outputs. The proposed split and the original PS4 remote imply three ESP32 boards; the radio/UART alternatives are described in [system-architecture.md](system-architecture.md). GPS now owns UART2 **RX16/TX17** on this board, and servo PWM owns GPIO27. Camera UART1 TX25 now sends to drive RX18 at 115200 baud, with common GND and no return data wire. The camera has no radio.
 
 ## Proposed signal wiring
 
@@ -36,7 +36,7 @@ All GPIO numbers below refer to ESP32 labels, not physical header row numbers. [
 | DS3231 RTC SDA | Shield I2C SDA | Same bus as HuskyLens; verify shield routes it to GPIO21 |
 | DS3231 RTC SCL | Shield I2C SCL | Same bus as HuskyLens; verify shield routes it to GPIO22 |
 | Grounds | Common GND | ESP32, sensors, GPS, RTC and servo supply |
-| Future UART1 RX / TX | GPIO26 / GPIO25 | Proposal only; topology/pins still need confirmation before implementation |
+| Camera UART1 TX | GPIO25 -> drive GPIO18 RX | Working bench wiring; combined event sender, 115200 baud |
 
 For the **Adafruit-style BNO085 pin names**, SPI uses SCL as SCK, SDA as MISO and DI as MOSI; P0 and P1 must both be high at startup. INT and RST are required for stable SPI operation. Other breakouts can expose different labels/jumpers: verify their schematic before applying this mapping. [Adafruit SPI wiring](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/arduino#spi-wiring), [mode-selection table](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/pinouts).
 
@@ -73,7 +73,7 @@ The BNO085 breakout is now user-confirmed Adafruit. The RTC board variant and Aa
 ## Bring-up order
 
 1. Retain the user-reported working GPS/RTC wiring: GPS TXD -> GPIO16, RXD -> GPIO17, carrier VCC 5 V and common GND; RTC on SDA21/SCL22. Keep `firmware/gps_clock_bench/gps_clock_bench.ino` as the standalone reference.
-2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**. Download all seven files in `firmware/camera_bench`, including `rolling_count_peak.h`.
+2. Install **HUSKYLENS**, **TinyGPSPlus**, **Adafruit BNO08x**, **Adafruit BusIO**, **Adafruit Unified Sensor**, and **RTClib by Adafruit**. Download all nine files in `firmware/camera_bench`, including `rolling_count_peak.h`.
 3. Upload `camera_bench.ino` with its default `ENABLE_PERSON_GEOLOCATION = 1`. The combined startup now begins GPS, then I2C and RTC, before initializing the servo, IMU and camera. Check GPS `FIX` and RTC `UTC+02:00` in the two-second status panel; `d` requests a snapshot.
 4. Add HuskyLens on the same I2C bus, with its working 5 V supply. Teach Object Recognition ID 1. Add the separately powered GPIO27 servo and verify 5 us search / 10 us tracking. The combined main loop does not copy the reference sketch's one-second delay.
 5. Follow [the BNO085 first-test guide](bno085-bench.md) and connect SPI using the table above, including both mode straps, INT, RST and common ground. Mount it rigidly on the chassis and verify changing orientation independently of camera motion. Missing IMU initialization leaves GPS/RTC/camera diagnostics running; restart after correcting its wiring.
@@ -90,7 +90,7 @@ At a measured 3.0 m, keep the same target centered, stable and fully visible hor
 
 ### Existing 270-degree servo
 
-Keep the current 1300-1700 us working window. Measure camera yaw relative to the chassis at two commands within that window, with **right/clockwise positive** and straight ahead zero. Enter the pulse/yaw pairs in `person_navigation_config.h` and then set `SERVO_YAW_CALIBRATED`. Both yaw defaults are intentionally zero and invalid until measured. Do not apply a 180-degree mapping or `servoAngle - 90` to the present servo. The two-point interpolation is an estimate; physical servo lag, linkage backlash and unmeasured camera motion remain limitations.
+The working trial remains 500-2300 us. User-reported points are now entered in the configuration: **1500 us -> 0 degrees**, **2200 us -> -90 degrees**. Right/clockwise is positive. Full-travel linearity remains unverified and `SERVO_YAW_CALIBRATED` stays false; provisional interpolation/extrapolation is flagged. Do not apply a 180-degree mapping or `servoAngle - 90` to the present servo. The two-point interpolation is an estimate; physical servo lag, linkage backlash and unmeasured camera motion remain limitations.
 
 ### BNO085 chassis heading
 
@@ -100,7 +100,7 @@ Use the magnetically referenced **rotation vector**, not the drifting game-rotat
 
 `navigation_math.h` contains `calculateTargetGPS(...)`. It implements inverse-width range, camera pixel offset, chassis heading plus calibrated camera yaw, and local north/east coordinate offsets. The requested linear `60/320` pixel-angle formula is selectable. The optional `atan((x-160)/focal)` model is consistent with calibrated pinhole geometry; a focal length of 250 px and a 60-degree FOV are not exactly the same camera model. [Pinhole projection reference](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html).
 
-Coordinate output requires a fresh GPS fix (maximum age 2 s, at least four satellites), a fresh BNO085 heading with sufficient reported accuracy, all three calibrations, and a centered target with an unchanged servo command for 300 ms. It rejects missing measurements, non-finite inputs, polar/singular cases, and projections beyond the local 1 km bound. There are no fabricated fallback coordinates.
+The legacy strict estimate path retains its calibration gates. The active TGT preview instead requires a fresh valid GPS fix (maximum age 2 s), a fresh IMU sample and current full-width range; uncalibrated/low-accuracy/unsettled geometry is explicitly flagged with EST. Set ALLOW_UNCALIBRATED_TARGET_ESTIMATES=false to suppress coordinates until quality flags clear. Invalid inputs and projections beyond 1 km are rejected. There are no fabricated fallback coordinates.
 
 The planar calculation treats optical depth as horizontal ground distance: keep the target near the image center and the camera approximately level. It does not compensate for height difference, camera pitch, target rotation, lens distortion, GPS antenna offset or magnetic interference. GPS position and heading uncertainty propagate to the target estimate. Six decimal places are formatting, not a statement of sub-meter accuracy.
 
@@ -119,7 +119,7 @@ python -m pip install -r tools/requirements.txt
 python tools/gps_to_mgrs.py --port COM10
 ```
 
-New target reports are shown as an MGRS operator message with estimated range, true bearing and signed turn direction relative to the car. They require two seconds of continuous detection and a current valid calibrated position; see [target-reports.md](target-reports.md). Older `TARGET_GPS` records remain labelled `target_estimate`, and original GPS records remain labelled `car`. The program does not save positions or send them anywhere.
+New target reports are shown as an MGRS operator message with estimated range and chassis-relative turn direction relative to the car. They use immediate FIRST, ten-second visible UPDATE and one MULTI announcement per encounter, with EST validity flags; see [target-reports.md](target-reports.md). Older `TARGET_GPS` records remain labelled `target_estimate`, and original GPS records remain labelled `car`. The program does not save positions or send them anywhere.
 
 ## Current validation
 

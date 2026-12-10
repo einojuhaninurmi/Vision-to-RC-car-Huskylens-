@@ -47,3 +47,7 @@ xtensa-esp32-elf-g++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only te
 Result on 2026-12-07: **passed** with the installed Espressif GCC 8.4.0 toolchain. These checks do not simulate I2C traffic, serial input, the complete state machine, PWM timing, or physical servo motion. The active `.ino` also passed a separate syntax-only check with the real Arduino-ESP32 2.0.17 and HUSKYLENS headers. Full firmware packaging is still blocked by the local esptool extraction error described in [camera-bench.md](../docs/camera-bench.md#build-attempt).
 
 Hold-after-acquisition update: all **51** assertions passed, including 11 new stop/resume hysteresis cases. The revised `.ino` passed a separate source syntax check against the now-installed Arduino-ESP32 **4.0.0** and real HUSKYLENS/Wire headers; full packaging remains blocked by esptool DLL extraction. The earlier 2.0.17 source result above belongs to the previous version.
+
+## Current target event release
+
+`target_event_gate_checks.cpp` tests the production first/update/multi policy with 14 C++14 assertions, including brief dropouts, exact encounter expiry, no invisible reports, timer rollover and user-measured servo direction. Passed on Espressif GCC 8.4.0. The Python suite now has 12 tests including TGT v1, receiver prefixes/RSSI, empty coordinates, group events and corrupt packets. Camera, AprilTag-only and drive sources pass real-core checks on Arduino-ESP32 4.0.0 and Bluepad32/Arduino-ESP32 2.0.17. These are source-level checks, not a full firmware link or hardware/radio test.

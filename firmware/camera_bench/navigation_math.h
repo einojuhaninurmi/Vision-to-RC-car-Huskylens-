@@ -83,7 +83,8 @@ constexpr bool validInputs(double width, double x, double realWidth, double foca
          finite(heading) && finite(cameraYaw);
 }
 
-// Use only with fresh fixes, calibrated true-north heading and calibrated servo yaw.
+// Require fresh fixes and heading at the caller. Provisional geometry must be labelled EST
+// and retain calibration/quality flags; this helper does not establish true-north calibration.
 // Optical-depth range is treated as ground range here: center the target and keep the camera level.
 inline bool calculateTargetGPS(double widthPx, double xCenter, double carLat, double carLon,
                                double carHeadingDeg, double cameraYawDeg, double realHumanWidth,

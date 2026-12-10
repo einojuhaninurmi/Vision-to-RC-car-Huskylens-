@@ -2,7 +2,7 @@
 
 The active build now defaults to the [combined sensor bench](sensor-bench.md), `ENABLE_PERSON_GEOLOCATION = 1`. Set the flag to 0 for the earlier AprilTag mode described here. Both modes use GPIO27 and manual hold commands. The latest requested test enables `continuousSearchTest = true`, 500-2300 us, 5 us search steps and 10 us tracking steps. Set that flag false for the earlier hold-after-acquisition policy. The table below records the originally inspected source, not the current combined configuration.
 
-The new [target-report gate](target-reports.md) measures continuous observations without pausing camera processing. Position reports require at least two seconds and a valid current navigation estimate. AprilTag-only mode only displays confirmation status; no LoRa transport has been added.
+The default combined mode now sends [TGT events](target-reports.md) over UART to the drive relay. FIRST / ten-second UPDATE / one MULTI alert replace the older two-second report gate. AprilTag-only mode remains a local camera test.
 
 | Setting | Original inspected source value | Meaning |
 | --- | --- | --- |
@@ -162,3 +162,7 @@ Validation: four real-core source checks passed (combined/camera-only, Arduino-E
 The user confirms the live person count works and requests a separate one-minute maximum. `PEAK60S` now shows the largest simultaneous count observed in a rolling 60,000 ms window, independently of the current `PEOPLE`/`TAGS` line. Only successful camera responses update history, including valid zero counts. Camera failure does not clear it; entries expire at 60 seconds from their own last observation. A repeated equal maximum refreshes that observation, and an expired maximum falls back to lower values still inside the window. No stale maximum, fixed-period reset, summing across frames, blocking delay or flash persistence is introduced.
 
 This adds `rolling_count_peak.h`; all seven camera-folder files must be kept together. Servo control, target choice, range, the two-second report gate and wire format are unchanged. Both sketch modes passed source checks on actual Arduino-ESP32 4.0.0 (LEDC pin API) and Bluepad32 4.1.0 / Arduino-ESP32 2.0.17 (LEDC channel API). Twelve compile-time rolling-peak tests passed, including independent reference scans and timer rollover. Full local linking remains blocked by the known esptool DLL extraction issue; the new peak display still needs a bench observation.
+
+## Combined UART events, 2026-12-10
+
+The full camera source preserves the working search/tracking/count/clock behavior and adds camera TX25 -> drive RX18 events. User now reports fresh BNO085 SPI samples after soldering, but accuracy remains 0/3; a 50-degree change was reported without completed north calibration. Provisional coordinates are EST with explicit quality flags; do not infer calibration completion. The new drive relay and receiver timing are in [full-camera-uart.md](full-camera-uart.md). Source checks passed for camera/AprilTag-only/drive on both installed ESP32 core versions, 14 event/servo/bearing assertions passed, and 12 Python parser/display tests passed. Full local packaging remains subject to esptool extraction; new end-to-end firmware behavior is not physically verified.

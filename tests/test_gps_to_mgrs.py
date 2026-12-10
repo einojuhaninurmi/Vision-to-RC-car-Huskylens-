@@ -55,6 +55,43 @@ class TelemetryParsingTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIsNone(module.parse_position(line))
 
+    def test_new_target_event_with_remote_prefix(self):
+        notice = module.parse_target_event(
+            "Vastaanotettu autolta: TGT,1,7,FIRST,1,1,L,25.00,3.00,"
+            "60.000001,25.000002,EST,0,23 | RSSI: -65")
+        self.assertIsNotNone(notice)
+        text = module.format_target_event(notice, "35VLG1234567890")
+        self.assertIn("TURN=25.0 deg left", text)
+        self.assertIn("MGRS_EST=35VLG1234567890", text)
+        self.assertIn("IMU=0/3", text)
+
+    def test_no_fix_event_preserves_turn_and_empty_coordinates(self):
+        notice = module.parse_target_event(
+            "UART TX: TGT,1,1,FIRST,1,1,R,40.00,2.50,,,NO_GPS,0,23")
+        self.assertIsNotNone(notice)
+        self.assertIsNone(notice["latitude"])
+        self.assertIn("MGRS_EST=-", module.format_target_event(notice))
+        self.assertIn("TURN=40.0 deg right", module.format_target_event(notice))
+
+    def test_first_multi_is_one_operator_alert(self):
+        notice = module.parse_target_event(
+            "TGT,1,2,FIRST_MULTI,1,3,C,0.00,2.50,60,25,EST,2,7")
+        self.assertIsNotNone(notice)
+        self.assertIn("MULTIPLE PEOPLE", module.format_target_event(notice))
+        notice["event"] = "UPDATE"
+        self.assertTrue(module.format_target_event(notice).startswith("TARGET |"))
+
+    def test_corrupt_new_target_events_are_rejected(self):
+        base = "TGT,1,2,FIRST,1,1,L,25.00,3.00,60,25,EST,0,23"
+        for wire in (base.replace("TGT,1", "TGT,2", 1),
+                     base.replace(",60,25,", ",nan,25,"),
+                     base.replace(",L,25.00,", ",L,181,"),
+                     base.replace(",EST,", ",NO_GPS,"),
+                     base.replace(",0,23", ",-1,23"),
+                     base.rsplit(",", 1)[0]):
+            with self.subTest(wire=wire):
+                self.assertIsNone(module.parse_target_event(wire))
+
 
 if __name__ == "__main__":
     unittest.main()

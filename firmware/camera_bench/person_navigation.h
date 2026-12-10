@@ -9,6 +9,7 @@
 
 #include "navigation_math.h"
 #include "person_navigation_config.h"
+#include "target_telemetry.h"
 
 class PersonNavigation {
  public:
@@ -167,6 +168,73 @@ class PersonNavigation {
       relativeBearingDeg_ = navigation::normalizeBearing(panYaw + pixelYaw + 180.0) - 180.0;
     }
     status_ = estimateValid_ ? "ESTIMATED_TARGET_GPS" : "INVALID_PROJECTION_INPUT";
+  }
+
+  // A provisional preview never claims a calibrated true-north solution.
+  // Called for the current camera frame; pulse is captured before its tracking correction.
+  void copyTelemetry(uint32_t now, int observedPulseUs, int xCenter, bool settled,
+                     target::Estimate& out) {
+    out = target::Estimate();
+    out.imuAccuracy = headingAccuracy_;
+    if (!widthCalibrated_) out.flags |= 1;
+    if (!personnavconfig::TRUE_NORTH_HEADING_CALIBRATED) out.flags |= 2;
+    const bool extrapolated =
+        observedPulseUs < fmin(personnavconfig::SERVO_PULSE_A_US,
+                               personnavconfig::SERVO_PULSE_B_US) ||
+        observedPulseUs > fmax(personnavconfig::SERVO_PULSE_A_US,
+                               personnavconfig::SERVO_PULSE_B_US);
+    if (!personnavconfig::SERVO_YAW_CALIBRATED || extrapolated) out.flags |= 4;
+    if (!settled) out.flags |= 8;
+    if (headingAccuracy_ < personnavconfig::MIN_HEADING_ACCURACY) out.flags |= 16;
+
+    if (!navigation::validServoCalibration(
+            personnavconfig::SERVO_PULSE_A_US, personnavconfig::SERVO_YAW_A_DEG,
+            personnavconfig::SERVO_PULSE_B_US, personnavconfig::SERVO_YAW_B_DEG)) {
+      out.status = "NO_SERVO_MODEL";
+      return;
+    }
+    const double pan = navigation::servoYaw(
+        observedPulseUs, personnavconfig::SERVO_PULSE_A_US, personnavconfig::SERVO_YAW_A_DEG,
+        personnavconfig::SERVO_PULSE_B_US, personnavconfig::SERVO_YAW_B_DEG);
+    const double pixelYaw = navigation::pixelOffsetAngle(
+        xCenter, focalLengthPx_, personnavconfig::HORIZONTAL_FOV_DEG,
+        personnavconfig::USE_LINEAR_FOV_APPROXIMATION);
+    out.turnDeg = navigation::normalizeBearing(pan + pixelYaw + 180.0) - 180.0;
+
+    if (widthCount_ == 0 || uint32_t(now - widthAt_) > 250 ||
+        !navigation::finite(estimatedRangeM_) || estimatedRangeM_ <= 0) {
+      out.status = "NO_RANGE";
+      return;
+    }
+    out.distanceM = estimatedRangeM_;
+    if (!gps_.location.isValid() || gps_.location.age() > personnavconfig::GPS_MAX_AGE_MS) {
+      out.status = "NO_GPS";
+      return;
+    }
+    if (!imuReady_ || !headingSampleAvailable_ ||
+        uint32_t(now - headingAt_) > personnavconfig::HEADING_MAX_AGE_MS) {
+      out.status = "NO_IMU";
+      return;
+    }
+    if (!personnavconfig::ALLOW_UNCALIBRATED_TARGET_ESTIMATES && out.flags != 0) {
+      out.status = "UNCAL";
+      return;
+    }
+    const double heading = navigation::normalizeBearing(
+        personnavconfig::HEADING_SIGN * rawYawDeg_ + personnavconfig::HEADING_MOUNT_OFFSET_DEG +
+        personnavconfig::MAGNETIC_DECLINATION_DEG);
+    navigation::TargetGPS projected;
+    if (!navigation::calculateTargetGPS(
+            meanWidthPx_, xCenter, gps_.location.lat(), gps_.location.lng(), heading, pan,
+            personnavconfig::REAL_HUMAN_WIDTH, focalLengthPx_,
+            personnavconfig::HORIZONTAL_FOV_DEG,
+            personnavconfig::USE_LINEAR_FOV_APPROXIMATION, projected)) {
+      out.status = "BAD_GEOMETRY";
+      return;
+    }
+    out.latitude = projected.latitude;
+    out.longitude = projected.longitude;
+    out.status = "EST";
   }
 
   void calibrateWidth(float distanceCm, uint32_t now) {

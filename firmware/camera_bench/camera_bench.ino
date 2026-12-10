@@ -6,7 +6,8 @@
  * Default: learned Object Recognition ID 1 with GPS, DS3231 and BNO085 diagnostics.
  * Set ENABLE_PERSON_GEOLOCATION to 0 for the earlier AprilTag-only bench.
  *
- * The user reports a three-wire DMS-MG90-A; physical angle mapping is unmeasured.
+ * Three-wire DMS-MG90-A: user reports 1500 us forward, 2200 us 90 degrees left.
+ * UART1 TX25 -> drive ESP32 RX18, 115200 baud; no radio is attached to this ESP32.
  * Requested bench settings: 500-2300 us, 5 us search and 10 us tracking steps.
  * See docs/camera-bench.md before changing the range or testing motion.
  */
@@ -24,7 +25,8 @@
 #include <string.h>
 
 #include "camera_geometry.h"
-#include "stable_target_gate.h"
+#include "target_event_gate.h"
+#include "target_telemetry.h"
 #include "rolling_count_peak.h"
 #include "person_navigation_config.h"
 
@@ -117,9 +119,10 @@ uint32_t lastStepAt = 0;
 uint32_t lastSeenAt = 0;
 uint32_t pauseStartedAt = 0;
 uint32_t lastLogAt = 0;
-constexpr uint32_t targetConfirmationMs = 2000;
-StableTargetGate targetReportGate(targetConfirmationMs, 250);
 #if ENABLE_PERSON_GEOLOCATION
+HardwareSerial driveSerial(1);
+target::EventGate targetEvents(10000, 1500);
+const char* lastTargetEvent = "NONE";
 uint32_t targetReportSequence = 0;
 uint32_t lastSensorLogAt = 0;
 #endif
@@ -184,7 +187,8 @@ void printHelp() {
                      : "Search test OFF: after acquisition, target loss holds position.");
   Serial.printf("Search step=%d us; tracking step=%d us; nominal update=40 ms.\n",
                 stepUs, followStepUs);
-  Serial.println("Target reports need 2 s continuous detection and a valid calibrated position.");
+  Serial.println("UART reports: first sighting, then every 10 s while visible; MULTI once per encounter.");
+  Serial.println("EST positions are provisional; missing GPS/IMU leaves coordinate fields empty.");
 }
 
 void calibrateRange(float distanceCm, uint32_t now) {
@@ -255,7 +259,9 @@ void handleSerialLine(uint32_t now) {
     return;
   } else if (serialLength == 1 && serialLine[0] == 's') {
     manualServoHold = false;
-    targetReportGate.reset();
+#if ENABLE_PERSON_GEOLOCATION
+    targetEvents.reset();
+#endif
     targetLocked = false;
     targetSeenBefore = false;
     targetVisible = false;
@@ -376,7 +382,6 @@ void followTarget(const camera::Box& selected, uint32_t now) {
     filteredCenterX = camera::smooth(filteredCenterX, selected.x, centerFilterAlpha);
   }
   if (acquiring) {
-    targetReportGate.reset();
     sizeFilterReady = false;
     relativeReferenceHeightPx = 0.0f;
     Serial.printf("Locked learned target ID %d.\n", selected.id);
@@ -427,23 +432,33 @@ void followTarget(const camera::Box& selected, uint32_t now) {
   personNavigation.observe(selected.width, selected.x, observedServoPulseUs, acquiring, now,
                             centered && settled);
 #endif
-  const bool reportReady = targetReportGate.observe(now, selected.id);
-#if ENABLE_PERSON_GEOLOCATION
-  navigation::TargetGPS report;
-  double relativeBearingDeg = 0.0;
-  if (reportReady && personNavigation.copyTargetEstimate(report, relativeBearingDeg)) {
-    // Transport-neutral USB serial preview. No LoRa/UART transport is initialized here.
-    Serial.printf("TARGET_CONFIRMED,1,%lu,%d,%lu,%.3f,%.2f,%.2f,%.6f,%.6f\n",
-                  static_cast<unsigned long>(++targetReportSequence), selected.id,
-                  static_cast<unsigned long>(targetReportGate.continuousMs(now)),
-                  report.distanceMeters, relativeBearingDeg, report.bearingDeg,
-                  report.latitude, report.longitude);
-    targetReportGate.markReported();
-  }
-#else
-  (void)reportReady;
-#endif
 }
+
+#if ENABLE_PERSON_GEOLOCATION
+// One newline-terminated line is one complete packet for the drive-board relay.
+void serviceTargetUART(uint32_t now, bool selected, int observedPulseUs) {
+  const target::Event event = targetEvents.observe(now, detectedBoxCount > 0, detectedBoxCount);
+  if (event == target::Event::None) return;
+  target::Estimate estimate;
+  if (selected) {
+    const bool settled = uint32_t(millis() - lastServoChangeAt) >=
+                         personnavconfig::SERVO_SETTLE_MS;
+    personNavigation.copyTelemetry(millis(), observedPulseUs, targetBox.x, settled, estimate);
+  }
+  char packet[192];
+  const int length = target::formatPacket(packet, sizeof(packet), targetReportSequence + 1,
+                                          event, tagId, detectedBoxCount, estimate);
+  if (length == 0) {
+    Serial.println("UART target packet refused: length exceeds the radio packet limit.");
+    return;
+  }
+  ++targetReportSequence;
+  lastTargetEvent = target::eventName(event);
+  driveSerial.println(packet);
+  Serial.print("UART TX: ");
+  Serial.println(packet);
+}
+#endif
 
 // A failed/stale camera frame is unknown, not a measured zero-person frame.
 bool detectionCountFresh(uint32_t now) {
@@ -490,10 +505,7 @@ void logStatus(uint32_t now) {
                 targetBox.id, camera::left(targetBox),
                 camera::top(targetBox), targetBox.width, targetBox.height, camera::area(targetBox),
                 filteredCenterX, errorPx, pulseUs);
-  Serial.printf(" confirmed_ms=%lu report=%s",
-                static_cast<unsigned long>(targetReportGate.continuousMs(now)),
-                targetReportGate.reported() ? "CREATED" :
-                    (targetReportGate.ready(now) ? "WAITING_FOR_VALID_POSITION" : "CONFIRMING"));
+
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.print(now);
 #else
@@ -550,10 +562,8 @@ void printDashboard(uint32_t now) {
   if (visible) {
     personNavigation.printTargetSummary(now);
   }
-  const char* reportState = targetReportGate.reported() ? "CREATED" :
-      (targetReportGate.ready(now) ? "WAITING FOR VALID CALIBRATED POSITION" : "NOT CONFIRMED");
-  Serial.printf("REPORT : %s | continuous %lu/2000 ms | USB ONLY; LoRa not implemented\n",
-                reportState, static_cast<unsigned long>(targetReportGate.continuousMs(now)));
+  Serial.printf("REPORT : UART TX25 -> drive RX18 | seq=%lu last=%s | 10 s updates\n",
+                static_cast<unsigned long>(targetReportSequence), lastTargetEvent);
 #else
   Serial.println("MODE   : AprilTag-only; navigation sensors disabled");
 #endif
@@ -584,6 +594,9 @@ void setup() {
 
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.beginGPSAndClock();
+  driveSerial.begin(personnavconfig::DRIVE_UART_BAUD, SERIAL_8N1, -1,
+                    personnavconfig::DRIVE_UART_TX);
+  Serial.println("Camera UART: TX25 -> drive RX18, 115200 baud, newline packets.");
 #else
   Wire.begin(personnavconfig::I2C_SDA, personnavconfig::I2C_SCL);
   Wire.setTimeOut(50);
@@ -622,6 +635,7 @@ void loop() {
   const uint32_t now = millis();
 #if ENABLE_PERSON_GEOLOCATION
   personNavigation.poll(now);
+  targetEvents.missing(now);
   if (verboseLogging && now - lastSensorLogAt >= 1000) {
     lastSensorLogAt = now;
     personNavigation.printSensors(now, true);
@@ -644,7 +658,6 @@ void loop() {
   // A communication failure holds the last command and invalidates fresh-range reporting.
   if (!huskylens.requestBlocks(tagId)) {
     detectionCountValid = false;
-    targetReportGate.missing();
     cameraResponsive = false;
     cameraReady = false;
     lastCameraProbeAt = millis();
@@ -671,10 +684,10 @@ void loop() {
   lastDetectionCountAt = frameAt;
   detectionCountValid = true;
   peopleCountPeak.observe(detectedBoxCount, frameAt);
+  const int frameServoPulseUs = pulseUs;
   if (selectedTargetFound) {
     followTarget(selected, frameAt);
   } else {
-    targetReportGate.missing();
     trackingActive = false;
     stableCalibrationFrames = 0;
     // Test mode resumes search immediately. Manual hold and camera failures still hold PWM.
@@ -682,13 +695,17 @@ void loop() {
       if (continuousSearchTest && targetLocked) {
         targetLocked = false;
         sizeFilterReady = false;
-        targetReportGate.reset();
-        sweepPaused = false;
+            sweepPaused = false;
         Serial.printf("Target lost; resuming search (%+d us steps).\n",
                       sweepDirection * stepUs);
       }
       sweep(frameAt);
     }
   }
+#if ENABLE_PERSON_GEOLOCATION
+  serviceTargetUART(frameAt, selectedTargetFound, frameServoPulseUs);
+#else
+  (void)frameServoPulseUs;
+#endif
   logStatus(frameAt);
 }
