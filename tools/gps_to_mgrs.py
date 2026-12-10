@@ -2,6 +2,7 @@
 
 import argparse
 import math
+import time
 
 
 def parse_position(line):
@@ -143,20 +144,75 @@ def grid_for(converter, lat, lon):
     return grid.decode("ascii") if isinstance(grid, bytes) else grid
 
 
+def valid_lat_lon(lat, lon):
+    return math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180
+
+
+def demo_target_packet(step):
+    """One fictional person walking northeast from an arbitrary test origin."""
+    north_m = 8.0 + 0.8 * step
+    east_m = 3.0 + 0.5 * step
+    latitude = 60.0 + north_m / 111111.0
+    longitude = 25.0 + east_m / (111111.0 * math.cos(math.radians(60.0)))
+    distance = math.hypot(north_m, east_m)
+    turn = math.degrees(math.atan2(east_m, north_m))
+    event = "FIRST" if step == 0 else "UPDATE"
+    return (f"TGT,1,{step + 1},{event},1,1,R,{turn:.2f},{distance:.2f},"
+            f"{latitude:.6f},{longitude:.6f},EST,3,0")
+
+
+def run_demo(converter, steps=10, interval=2.0, emit=print, sleep=time.sleep):
+    """Exercise the real packet parser and MGRS converter, without a serial port."""
+    emit("DEMO: simulated coordinates for one fictional person; no ESP32 connection.")
+    for step in range(steps):
+        notice = parse_target_event(demo_target_packet(step))
+        if notice is None:
+            raise ValueError("Invalid generated demo packet")
+        grid = grid_for(converter, notice["latitude"], notice["longitude"])
+        emit(f"DEMO | LAT={notice['latitude']:.6f} LON={notice['longitude']:.6f} | " +
+             format_target_event(notice, grid))
+        if step + 1 < steps:
+            sleep(interval)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", required=True, help="Current ESP32 serial port, e.g. COM10")
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--port", help="Live ESP32 serial port, e.g. COM10")
+    modes.add_argument("--demo", action="store_true", help="Simulate one person; no ESP32 needed")
+    modes.add_argument("--position", type=float, nargs=2, metavar=("LAT", "LON"),
+                       help="Convert one supplied latitude/longitude pair")
     parser.add_argument("--baud", type=int, default=115200)
+    parser.add_argument("--demo-steps", type=int, default=10)
+    parser.add_argument("--demo-interval", type=float, default=2.0)
     options = parser.parse_args()
+    if options.demo and not (1 <= options.demo_steps <= 1000 and
+                             math.isfinite(options.demo_interval) and options.demo_interval >= 0):
+        parser.error("Use --demo-steps 1..1000 and a finite nonnegative --demo-interval.")
+    if options.position and not valid_lat_lon(*options.position):
+        parser.error("Latitude must be -90..90 and longitude -180..180; values must be finite.")
     try:
-        import serial
         from mgrs import MGRS
     except ImportError as exc:
-        parser.exit(2, "Install pyserial and mgrs in your Python environment: " + str(exc) + "\n")
+        parser.exit(2, "Install mgrs: python -m pip install mgrs\n" + str(exc) + "\n")
     converter = MGRS()
+    if options.position:
+        lat, lon = options.position
+        print(f"LAT={lat:.6f} LON={lon:.6f} MGRS={grid_for(converter, lat, lon)}")
+        return
+    if options.demo:
+        try:
+            run_demo(converter, options.demo_steps, options.demo_interval)
+        except KeyboardInterrupt:
+            pass
+        return
+    try:
+        import serial
+    except ImportError as exc:
+        parser.exit(2, "Install pyserial: python -m pip install pyserial\n" + str(exc) + "\n")
     try:
         with serial.Serial(options.port, options.baud, timeout=1) as stream:
-            print("Listening. Confirmed targets use MGRS; target positions remain estimates.")
+            print("Listening for target events. Target positions remain estimates.")
             while True:
                 line = stream.readline().decode("utf-8", errors="replace")
                 event = parse_target_event(line)

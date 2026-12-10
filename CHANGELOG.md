@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 - Computer-only MGRS simulation and manual coordinates
+
+- Added --demo to the existing converter: one fictional moving person passes through production TGT parsing and actual MGRS conversion, with explicit DEMO labels. Ten two-second steps are the default; no serial device is opened.
+- Added --position LAT LON for one manually supplied coordinate. Offline modes require mgrs only; pyserial is imported only for live --port operation. Camera/drive firmware and their event timing are unchanged.
+- Validation: 16 Python tests passed, including generated track progression, one-person identity/count, simulated-data labels and input validation. Actual CLI demo/manual conversions, invalid inputs and help were checked with the installed mgrs package.
+
 ## 2026-12-10 - Complete camera target events and drive relay
 
 - Added TGT v1 UART events on camera TX25 -> drive RX18 at 115200 baud: immediate FIRST, ten-second visible UPDATE and one MULTI announcement per encounter. FIRST_MULTI combines first/group detection in one packet. A 1500 ms absence rearms encounters without single-frame first-report spam.

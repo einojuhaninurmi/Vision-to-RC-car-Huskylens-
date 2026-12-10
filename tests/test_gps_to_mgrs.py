@@ -93,5 +93,44 @@ class TelemetryParsingTests(unittest.TestCase):
                 self.assertIsNone(module.parse_target_event(wire))
 
 
+    def test_demo_packets_follow_one_person(self):
+        notices = [module.parse_target_event(module.demo_target_packet(i)) for i in range(4)]
+        self.assertTrue(all(notices))
+        self.assertEqual([n["event"] for n in notices], ["FIRST", "UPDATE", "UPDATE", "UPDATE"])
+        self.assertTrue(all(n["people"] == 1 and n["target_id"] == 1 for n in notices))
+        self.assertEqual([n["sequence"] for n in notices], [1, 2, 3, 4])
+        self.assertTrue(all(a["latitude"] < b["latitude"] and a["longitude"] < b["longitude"]
+                            for a, b in zip(notices, notices[1:])))
+
+    def test_demo_uses_production_parser_converter_and_labels(self):
+        class Converter:
+            def __init__(self):
+                self.positions = []
+
+            def toMGRS(self, lat, lon):
+                self.positions.append((lat, lon))
+                return b"TESTGRID"
+
+        converter = Converter()
+        output, waits = [], []
+        module.run_demo(converter, steps=3, interval=2.0, emit=output.append, sleep=waits.append)
+        self.assertEqual(len(converter.positions), 3)
+        self.assertEqual(waits, [2.0, 2.0])
+        self.assertTrue(all(line.startswith("DEMO") for line in output))
+        self.assertTrue(all("MGRS_EST=TESTGRID" in line for line in output[1:]))
+        self.assertIn("PEOPLE=1", output[1])
+        self.assertIn("LAT=", output[1])
+
+    def test_manual_position_range_checks(self):
+        self.assertTrue(module.valid_lat_lon(60, 25))
+        for lat, lon in ((91, 25), (60, 181), (float("nan"), 25), (60, float("inf"))):
+            self.assertFalse(module.valid_lat_lon(lat, lon))
+
+    def test_last_supported_demo_step_is_valid(self):
+        notice = module.parse_target_event(module.demo_target_packet(999))
+        self.assertIsNotNone(notice)
+        self.assertLess(notice["distance_m"], 1000)
+
+
 if __name__ == "__main__":
     unittest.main()

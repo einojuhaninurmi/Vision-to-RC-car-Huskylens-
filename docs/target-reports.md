@@ -78,3 +78,33 @@ tools/gps_to_mgrs.py accepts raw TGT lines and the supplied Finnish receiver pre
 shows one selected target, prints a separate MULTIPLE PEOPLE label only for multi events,
 and converts available estimated coordinates with the existing mgrs package.
 No motor command is generated from target telemetry.
+
+## Test conversion without an ESP32
+
+The computer can simulate a single moving person and pass its fictional TGT packets through
+the same parser and actual MGRS converter. No COM port or pyserial is used in this mode:
+
+~~~powershell
+python tools/gps_to_mgrs.py --demo
+~~~
+
+Ten positions are printed at two-second intervals, labelled DEMO, with people=1 and changing
+latitude/longitude, turn, range and MGRS_EST. The first is FIRST; subsequent records are UPDATE.
+The nominal origin 60 N / 25 E is an arbitrary test point, not measured vehicle/person data.
+IMU quality and other fields in these packets are simulated. The two-second demo interval
+does not change the camera firmware's ten-second reporting interval.
+Ctrl+C stops the demo. Optional --demo-steps and --demo-interval control its duration.
+
+For one manually supplied coordinate:
+
+~~~powershell
+python tools/gps_to_mgrs.py --position 60.0 25.0
+~~~
+
+Offline modes require the mgrs package only. Existing live operation remains:
+
+~~~powershell
+python tools/gps_to_mgrs.py --port COM10
+~~~
+
+These offline tests verify conversion and formatting, not the physical camera/UART/LoRa link.

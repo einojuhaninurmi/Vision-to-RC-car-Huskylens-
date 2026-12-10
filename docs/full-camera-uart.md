@@ -96,3 +96,15 @@ The script labels the result MGRS_EST and preserves missing-coordinate status an
 Source checks pass on Arduino-ESP32 4.0.0 and Bluepad32/Arduino-ESP32 2.0.17.
 Full local firmware packaging remains subject to the known esptool DLL extraction issue;
 the new combined telemetry/relay still needs an end-to-end hardware test.
+
+## Computer-only MGRS demo
+
+To test the converter before a GPS fix or without connecting any ESP32:
+
+~~~powershell
+python tools/gps_to_mgrs.py --demo
+~~~
+
+A fictional moving target produces ten labelled DEMO positions. To convert your own single
+test position, use --position LAT LON, for example --position 60.0 25.0.
+These modes require mgrs but do not open serial ports or send radio/motor commands.
