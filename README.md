@@ -1,5 +1,7 @@
 # Vision-to-RC-car-Huskylens-
 
+**Project record, 2026-12-11:** [complete technical handover](docs/project-handover.md), including verified observations, wiring, firmware behavior, provisional estimates, tests and outstanding work.
+
 An ESP32 robot car project with planned DualShock 4 control over LoRa and a separate FPV video link.
 
 **Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is **GPIO27**. The user-reported working GPS/RTC baseline uses **GPS TXD -> GPIO16, GPS RXD -> GPIO17**, 9600 baud, and RTC **UTC+2**. The combined sketch now uses that wiring and startup order; see the [GPS/RTC baseline and integration steps](docs/gps-clock-baseline.md).

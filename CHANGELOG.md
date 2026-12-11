@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11 - Consolidated project record and technical handover
+
+- Recorded the complete controller/data-path design, confirmed wiring, camera behavior, user-reported hardware milestones, source structure, TGT protocol, relay/failsafe behavior and MGRS live/demo usage.
+- Separated implemented code and source checks from hardware validation. Preserved unresolved BNO085 power/accuracy, unmeasured servo linearity, incomplete range/north calibration and end-to-end release testing.
+- Corrected the Python test count in the test overview to the existing 16-test suite. Documentation only; no firmware, configuration, packet format or test implementation changed.
+
 ## 2026-12-10 - Computer-only MGRS simulation and manual coordinates
 
 - Added --demo to the existing converter: one fictional moving person passes through production TGT parsing and actual MGRS conversion, with explicit DEMO labels. Ten two-second steps are the default; no serial device is opened.
