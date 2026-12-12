@@ -418,3 +418,19 @@ changes and software checks; physical observations/uploads were performed by the
 - [RTClib](https://github.com/adafruit/RTClib)
 - [OpenCV pinhole camera model](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html)
 - [Python mgrs package](https://pypi.org/project/mgrs/)
+
+## Subsequent project update — 2026-12-12
+
+The team reports winning the Sähköpaja competition with this robot car.
+
+The user also confirms successful operation of the independent analog FPV link:
+the camera receives power from the drive ESP32 board's 5 V and GND connections,
+and its video was received using FPV goggles. This supersedes the earlier
+unverified FPV status and the pending FPV task in this 2026-12-11 record.
+Video uses the camera's own 5.8 GHz link; it is not carried by the ESP32 or LoRa.
+
+The main README now has reserved spaces and English captions for an overall
+robot photo, the competition certificate and a two-person team photo, plus a
+demo-video link. The actual media files and video URL have not yet been added.
+This update does not establish completed range, servo-linearity or true-north
+calibration.

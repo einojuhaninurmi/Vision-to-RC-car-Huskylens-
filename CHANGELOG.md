@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-12 - Competition win, FPV result and project media
+
+- Recorded the team's reported Sähköpaja competition win in the main README.
+- Recorded the user-confirmed FPV setup: analog camera powered from the drive ESP32 board's 5 V/GND connections, with video received on FPV goggles over the separate 5.8 GHz link.
+- Prepared three README photo slots with English alt text/captions and a demo-video link slot. Added a media directory guide with exact filenames and activation steps; no photos or video URL were supplied.
+- Updated the hardware summary and appended the new result to the dated project handover. Existing firmware and calibration status are unchanged.
+- Validation: checked the documentation changes, relative links and media placeholders; no active image or video links point to missing media.
+
 ## 2026-12-11 - Consolidated project record and technical handover
 
 - Recorded the complete controller/data-path design, confirmed wiring, camera behavior, user-reported hardware milestones, source structure, TGT protocol, relay/failsafe behavior and MGRS live/demo usage.

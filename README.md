@@ -2,7 +2,57 @@
 
 **Project record, 2026-12-11:** [complete technical handover](docs/project-handover.md), including verified observations, wiring, firmware behavior, provisional estimates, tests and outstanding work.
 
-An ESP32 robot car project with planned DualShock 4 control over LoRa and a separate FPV video link.
+An ESP32 robot car project combining HuskyLens person tracking, GPS/RTC, orientation sensing, a camera-to-drive UART link, LoRa telemetry and an independent FPV video link.
+
+## Sähköpaja competition winners
+
+**We won the Sähköpaja competition with this robot car!** We built the project as a team, bringing together vehicle control, camera tracking, navigation measurements and FPV viewing.
+
+The analog 5.8 GHz FPV camera is powered from the **drive ESP32 board's 5 V and GND** connections. We successfully received its video using **FPV goggles**. These two wires supply power; the video travels over the camera's own wireless FPV link.
+
+## Project gallery
+
+### The complete robot car
+
+*Robot overview photo to be added.*
+
+<!-- After uploading docs/media/robot-overview.jpg, replace the placeholder above with:
+![Overview of our Sähköpaja robot car](docs/media/robot-overview.jpg)
+-->
+
+*Our Sähköpaja robot car: HuskyLens target tracking, separate camera and drive controllers, GPS-based position estimates, LoRa communication and an independent FPV video link in one project.*
+
+### Competition certificate
+
+*Certificate photo to be added.*
+
+<!-- After uploading docs/media/competition-certificate.jpg, replace the placeholder above with:
+![Certificate from the Sähköpaja competition](docs/media/competition-certificate.jpg)
+-->
+
+*The certificate from the Sähköpaja competition, which we won with this robot car.*
+
+### The team
+
+*Team photo to be added.*
+
+<!-- After uploading docs/media/team-photo.jpg, replace the placeholder above with:
+![The two teammates behind the robot car project](docs/media/team-photo.jpg)
+-->
+
+*The two of us behind the project, from building the robot and connecting its electronics to writing, testing and demonstrating the software.*
+
+## Demo video
+
+**Full project demonstration — video link to be added.**
+
+<!-- Replace the placeholder line above with the following link and insert the actual video URL:
+[Watch the full project demonstration](REPLACE_WITH_DEMO_VIDEO_URL)
+-->
+
+*Our demonstration of the robot car's functions: vehicle control, HuskyLens detection and tracking, target information and the FPV view.*
+
+See [the media upload guide](docs/media/README.md) to add the three photos and the video link. The technical sections below describe the firmware, wiring and remaining calibration work.
 
 **Current milestone:** test HuskyLens learned Object Recognition ID 1, the 270-degree camera servo, GT-U7 GPS, DS3231 clock and Adafruit BNO085 together on one ESP32. Follow the [combined bench guide](docs/sensor-bench.md). Servo signal is **GPIO27**. The user-reported working GPS/RTC baseline uses **GPS TXD -> GPIO16, GPS RXD -> GPIO17**, 9600 baud, and RTC **UTC+2**. The combined sketch now uses that wiring and startup order; see the [GPS/RTC baseline and integration steps](docs/gps-clock-baseline.md).
 
@@ -86,6 +136,7 @@ esp32-robot-car/
     gps_raw_test/
       gps_raw_test.ino              Standalone raw GPS UART diagnostics
   docs/
+    media/                         Project photos and media upload instructions
     camera-bench.md                Inspection, behavior, and test procedure
     hardware.md                    Wiring and unresolved hardware details
     system-architecture.md         Separate vision/drive/remote roles and link options

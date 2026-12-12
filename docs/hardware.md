@@ -18,7 +18,7 @@ Use the [combined sensor test guide](sensor-bench.md) for the complete current w
 
 Record the servo's exact model, supply requirements, documented pulse range, and actual linkage clearance before widening the working window. The project does not assign an electrical supply voltage or an angle conversion while those details are unknown. An earlier 180-degree servo failed, according to the project history.
 
-## Planned vehicle and transmitter hardware
+## Vehicle and transmitter hardware
 
 | Component | Intended role | Current evidence |
 | --- | --- | --- |
@@ -30,8 +30,17 @@ Record the servo's exact model, supply requirements, documented pulse range, and
 | L298N and motors | Vehicle drive | Outside the camera bench sketch |
 | BNO085 | Vehicle orientation | SPI reader implemented; user confirmed Adafruit STEMMA QT breakout; live operation unverified |
 | Goouuu Tech GT-U7 GPS | Vehicle position | User reports GPS/RTC success with UART2 RX16/TX17 at 9600 baud; combined revision now follows it |
-| Radiolink 5.8 GHz analog AIO camera | Separate FPV video transmitter/camera | User-reported hardware |
-| FPV receiver | Receive the analog video | Still on the shopping list |
+| Radiolink 5.8 GHz analog AIO camera | Separate FPV video transmitter/camera | User confirms power from drive ESP32 board 5 V and GND; video received on FPV goggles (2026-12-12) |
+| FPV goggles with receiver | Receive the analog video | User-confirmed successful reception (2026-12-12) |
+
+### Confirmed FPV connection (2026-12-12)
+
+| FPV camera connection | Drive ESP32 board connection |
+| --- | --- |
+| Camera power input | 5 V |
+| Camera ground | GND |
+
+This records the user's working power connection. Video is transmitted by the analog camera over its own 5.8 GHz link and received on FPV goggles; the ESP32 and LoRa radio do not carry the video.
 
 ### Previously working Grove UART test
 
