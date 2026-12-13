@@ -1,0 +1,19 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Python tests
+        run: python3 -B -m unittest discover -s tests -p "test_*.py" -v
+      - name: C++ calculation checks
+        run: g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsyntax-only tests/*_checks.cpp
+      - name: Drive command tests
+        run: |
+          g++ -std=c++14 -Wall -Wextra -Werror -pedantic tests/drive_commands_tests.cpp -o /tmp/drive_commands_tests
+          /tmp/drive_commands_tests

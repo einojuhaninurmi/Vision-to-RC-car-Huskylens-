@@ -1,0 +1,27 @@
+# Local configuration and telemetry
+.env
+.env.*
+!.env.example
+remote_config.h
+logs/
+*.log
+*.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Arduino build output
+build/
+*.elf
+*.bin
+*.hex
+*.o
+*.a
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
