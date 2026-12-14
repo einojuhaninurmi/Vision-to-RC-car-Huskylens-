@@ -5,7 +5,8 @@ car with person tracking, LoRa telemetry and an independent FPV video link.
 
 <img src="https://github.com/user-attachments/assets/84157c60-ca6b-4538-a78e-faab8eabd96e" alt="The completed robot car" width="960">
 
-https://1drv.ms/v/c/7022bfe1de1325cc/IQBEh4TgQJQjRqey5qyI4UU7AXHhGr2ucyhdBv77YGXWhUg?e=HgBM7q
+[Watch the KIPINÄ demo video](https://1drv.ms/v/c/7022bfe1de1325cc/IQBEh4TgQJQjRqey5qyI4UU7AXHhGr2ucyhdBv77YGXWhUg?e=HgBM7q)
+
 ## What it does
 
 - Tracks one learned person with a servo-mounted HuskyLens camera.
@@ -92,8 +93,6 @@ Our certificate from the Sähköpaja competition.
 Two of the four team members who built the car and developed its electronics and software.
 
 </details>
-
-<!-- Demo video: add the published video or LinkedIn post URL here. -->
 
 ## References
 
